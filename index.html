@@ -68,6 +68,60 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
 #login .big:disabled { opacity: .6; }
 .error { color: var(--red); font-weight: 600; margin: 12px 0 0; }
 .error:empty { display: none; }
+.top { min-height: 48px; margin: -8px 0 0; padding: 8px 12px 8px 0; border: 0; background: none; color: var(--blue); font-weight: 600; }
+.choice { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 124px; padding: 16px 22px; margin-bottom: 14px; border: 2px solid var(--blue); border-radius: 14px; background: #fff; color: var(--blue); font-size: 1.5rem; font-weight: 700; text-align: left; }
+.choice small { display: block; color: var(--muted); font-size: 1rem; font-weight: 400; }
+.choice svg { flex: none; width: 46px; height: 46px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+main.wide { max-width: 1360px; }
+.hero { padding: 20px; margin-bottom: 14px; border-radius: 16px; background: var(--blue); color: #fff; }
+.hero p { margin: 0; color: #cfdcea; }
+.hero .top-row { display: flex; justify-content: space-between; gap: 12px; }
+.hero .big-sum { margin: 2px 0 6px; color: #fff; font-size: 2.7rem; font-weight: 700; line-height: 1.15; }
+.hero p b { color: #fff; }
+.hero .bar { height: 12px; margin: 16px 0 12px; border-radius: 6px; background: #3d6187; overflow: hidden; }
+.hero .bar i { display: block; height: 100%; border-radius: 6px; background: #f0b323; }
+.hero .ends { display: flex; justify-content: space-between; gap: 16px; }
+.hero .ends b { display: block; font-size: 1.4rem; }
+.hero .ends p + p { text-align: right; }
+.hero .ends p + p b { color: #f7cd66; }
+#ask { width: min(420px, calc(100vw - 32px)); padding: 22px; border: 0; border-radius: 16px; color: var(--ink); }
+#ask::backdrop { background: rgba(16, 30, 45, .55); }
+#ask h2 { font-size: 1.25rem; overflow-wrap: anywhere; }
+#ask p { margin: 0 0 20px; color: var(--muted); }
+#ask .danger { background: var(--red); }
+select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 1px solid #8c9ba8; border-radius: 10px; background: #fff; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 16px; }
+.pair { display: flex; gap: 8px; }
+.pair input { flex: 1; min-width: 0; }
+.preview { margin: 16px 0; padding: 12px 14px; border-radius: 10px; background: #e4ecf4; }
+.main { min-height: 56px; border: 0; border-radius: 10px; background: var(--blue); color: #fff; font-weight: 700; }
+.loans table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); }
+.loans th, .loans td { padding: 10px; text-align: right; font-size: .92rem; }
+.loans tbody { border-top: 1px solid var(--line); }
+.loans td small { display: block; color: var(--green); font-size: .82rem; }
+.loans .how td { padding-top: 0; text-align: left; }
+.how div { padding: 10px 14px; border-radius: 10px; background: #eef3f8; }
+.how b { white-space: nowrap; }
+.loans th { vertical-align: bottom; color: var(--muted); font-size: .85rem; }
+.loans .t { text-align: left; overflow-wrap: anywhere; }
+.loans td.t { font-weight: 700; }
+.loans .left { font-weight: 700; color: var(--green); }
+.loans .do { display: flex; justify-content: flex-end; gap: 14px; }
+.loans .edit { color: var(--blue); }
+@media (max-width: 1179px) {
+  .loans table { display: block; border: 0; background: none; }
+  .loans thead { display: none; }
+  .loans tbody { display: flex; flex-direction: column; margin-bottom: 14px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+  .loans tr, .loans .how div { display: block; }
+  .loans tr:first-child { display: contents; }
+  .loans .how { order: 1; }
+  .loans td.act { order: 2; }
+  .loans .how td { display: block; padding: 4px 0 8px; }
+  .loans td { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border: 0; }
+  .loans td[data-l]::before { content: attr(data-l); color: var(--muted); font-weight: 400; text-align: left; }
+  .loans td.t { font-size: 1.2rem; }
+  .loans td.left { border-top: 1px solid var(--line); font-size: 1.1rem; }
+}
 .month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .month button { width: 56px; padding: 0; font-size: 1.5rem; }
 .month button:disabled { opacity: .3; }
@@ -89,11 +143,14 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
 <body>
 <main id="view"></main>
 <div id="toast" role="status" aria-live="polite"></div>
+<dialog id="ask" aria-labelledby="ask-title"><form method="dialog"><h2 id="ask-title"></h2><p></p><div class="foot"><button class="plain" value="">No</button><button class="main" value="yes"></button></div></form></dialog>
 <noscript>Wage Book needs JavaScript turned on.</noscript>
 <script>
 (function () {
   'use strict';
   /*
+   * Screens: sign in (nothing else shows until then), then '' = the two choices, #labor, #calendar, #interest.
+   *
    * Saved data: { v: 1, days: { 'YYYY-MM-DD': place }, wages: { 'YYYY-MM-DD': amount }, money: [{ d: 'YYYY-MM-DD', a: amount }], copied: date }
    * A date in `days` means he was present. The first version of this app (many workers) used the
    * key 'wage-book'. That data is left alone.
@@ -103,7 +160,14 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
    * record = { p: place or null when not present, w: wage or null, m: [amounts], t: time changed }.
    * sync = { uid, email, t: { date: time changed }, dirty: { date: 1 when not online yet } }.
    * If two phones change the same day, the later change is kept.
+   *
+   * Money lent: loans: { id: { n: person, a: amount, i: interest %, u: 'm' or 'y' (% a month or a year),
+   * g: date given, e: return date, r: money already returned, p: interest already given } }. The time
+   * is worked out from the two dates. Online they use the same path and the same
+   * code as the days, under the key LOAN + id: the document months/lending, so the rules cover them too.
+   * A removed loan stays there with every field null, so other phones remove it as well.
    */
+  const LOAN = 'lending-';  // 7 letters and a dash, cut in the same place as 'YYYY-MM-'
   const KEY = 'my-days';
   const $ = s => document.querySelector(s);
   const view = $('#view');
@@ -116,24 +180,32 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const total = list => Math.round(list.reduce((t, m) => t + m.a, 0) * 100) / 100;
   const days = n => n + (n === 1 ? ' day' : ' days');
+  const round = n => Math.round(n * 100) / 100;
 
   /* ---------- saving ---------- */
+  const isDate = d => /^[12]\d{3}-\d\d-\d\d$/.test(d);
+  const isNumber = n => typeof n === 'number' && isFinite(n);
+  const goodLoan = l => !!l && typeof l.n === 'string' && l.n !== '' && isNumber(l.a) && l.a > 0 && isNumber(l.i) && l.i >= 0 &&
+    (l.u === 'm' || l.u === 'y') && isDate(l.g) && isDate(l.e) && l.e >= l.g && isNumber(l.r) && l.r >= 0 &&
+    (l.p === undefined || (isNumber(l.p) && l.p >= 0));
   function valid(s) {
     const date = d => /^\d{4}-\d\d-\d\d$/.test(d);
     try {
       return s.v === 1 && (s.sync === undefined || (s.sync && typeof s.sync === 'object')) && !Array.isArray(s.days) && Array.isArray(s.money) &&
         Object.keys(s.days).every(d => date(d) && typeof s.days[d] === 'string') &&
         (s.wages === undefined || Object.keys(s.wages).every(d => date(d) && typeof s.wages[d] === 'number' && s.wages[d] > 0)) &&
+        (s.loans === undefined || (s.loans && !Array.isArray(s.loans) && Object.keys(s.loans).every(id => goodLoan(s.loans[id])))) &&
         s.money.every(m => date(m.d) && typeof m.a === 'number' && isFinite(m.a) && m.a > 0);
     } catch (e) { return false; }
   }
   const noSync = () => ({ uid: '', email: '', t: {}, dirty: {} });
-  // date -> its record as text, to see which days a change touched.
+  // date (or LOAN + id) -> its record, to see what a change touched.
   function records(s) {
     const r = {};
     const at = d => r[d] || (r[d] = { p: null, w: null, m: [] });
     Object.keys(s.days).forEach(d => { at(d).p = s.days[d]; if (s.wages[d]) at(d).w = s.wages[d]; });
     s.money.forEach(x => at(x.d).m.push(x.a));
+    Object.keys(s.loans).forEach(id => { const l = s.loans[id]; r[LOAN + id] = { n: l.n, a: l.a, i: l.i, u: l.u, g: l.g, e: l.e, r: l.r, p: l.p || 0 }; });
     return r;
   }
   function stamp(before) {
@@ -148,11 +220,11 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      try { const s = JSON.parse(raw); if (valid(s)) return Object.assign(s, { wages: s.wages || {}, sync: Object.assign(noSync(), s.sync) }); } catch (e) { /* reported below */ }
+      try { const s = JSON.parse(raw); if (valid(s)) return Object.assign(s, { wages: s.wages || {}, loans: s.loans || {}, sync: Object.assign(noSync(), s.sync) }); } catch (e) { /* reported below */ }
       localStorage.setItem(KEY + '-damaged', raw);
       setTimeout(() => toast('Saved records could not be read. Restore your last copy.', true));
     }
-    return { v: 1, days: {}, wages: {}, money: [], copied: '', sync: noSync() };
+    return { v: 1, days: {}, wages: {}, money: [], loans: {}, copied: '', sync: noSync() };
   }
   let state = load();
   function save(change) {
@@ -176,6 +248,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   let place = null;         // place typed but not saved yet
   let wage = null;          // daily wage typed but not saved yet
   let amount = '';          // money typed but not saved yet
+  let form = null;          // the interest form while it is open: what is typed, plus id ('' = a new person)
   const day = () => picked || today();
 
   // Newest first, without repeats.
@@ -228,6 +301,158 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     }).join('') || '<p class="muted">Nothing saved yet. Tap Present to save the first day.</p>'}</section>`;
   }
 
+  function menu() {
+    view.innerHTML = `
+      <header><h1>Wage Book</h1></header>
+      <div id="cloud">${cloudLine()}</div>
+      <button class="choice" data-act="labor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span>Labor<small>Attendance, place and wages</small></span></button>
+      <button class="choice" data-act="interest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2.7"/><circle cx="16.5" cy="16.5" r="2.7"/></svg><span>Interest<small>Money given to people</small></span></button>
+      <p class="muted">Signed in as ${esc(state.sync.email)}. <button class="link" data-act="signout">Sign out</button></p>`;
+  }
+
+  /* ---------- interest ---------- */
+  const DAY = 86400000;
+  // The same day n months later, or the last day of a shorter month.
+  function later(from, n) {
+    const [y, m, d] = from.split('-').map(Number);
+    return Date.UTC(y, m - 1 + n, Math.min(d, new Date(Date.UTC(y, m + n, 0)).getUTCDate()));
+  }
+  // The time between two dates: whole months and the days left over.
+  function span(from, to) {
+    const end = later(to, 0), [y, m] = from.split('-'), [y2, m2] = to.split('-');
+    let n = (y2 - y) * 12 + (m2 - m);
+    if (later(from, n) > end) n--;
+    return { n, d: (end - later(from, n)) / DAY };
+  }
+  // Days left over count as a part of that month.
+  function monthsBetween(from, to) {
+    const { n, d } = span(from, to);
+    return n + d * DAY / (later(from, n + 1) - later(from, n));
+  }
+  // The other way round: the date some months later. 1.5 is a month and a half.
+  function plusMonths(from, x) {
+    const n = Math.floor(x), t = later(from, n);
+    return new Date(t + Math.round((x - n) * (later(from, n + 1) - t) / DAY) * DAY).toISOString().slice(0, 10);
+  }
+  function spanText(from, to) {
+    const { n, d } = span(from, to), some = (k, word) => k ? `${k} ${word}${k === 1 ? '' : 's'}` : '';
+    return [some(Math.floor(n / 12), 'year'), some(n % 12, 'month'), some(d, 'day')].filter(Boolean).join(' ') || '0 days';
+  }
+  // Simple interest up to the return date, on the full amount given. `till` is the date up to which
+  // the interest already given pays for.
+  function sumsOf(l) {
+    const p = l.p || 0, perMonth = l.a * l.i / 100 / (l.u === 'y' ? 12 : 1);
+    const interest = round(perMonth * monthsBetween(l.g, l.e)), all = round(l.a + interest);
+    return { p, interest, all, left: round(all - l.r - p), till: !p || !perMonth ? '' : p >= interest ? l.e : plusMonths(l.g, p / perMonth) };
+  }
+  const longDate = d => fmt(d, { day: 'numeric', month: 'short', year: 'numeric' });
+  const paidFor = (l, s) => `for ${spanText(l.g, s.till)}, till ${longDate(s.till)}`;
+  // 50,000 + 12,000 (for 1 year) = 62,000, then what has already come back.
+  function breakdown(l, s) {
+    const back = [s.p ? `− ${sar(s.p)} interest given` : '', l.r ? `− ${sar(l.r)} money returned` : ''].filter(Boolean).join(' ');
+    return `${sar(l.a)} + ${sar(s.interest)} (for ${spanText(l.g, l.e)}) = <b>${sar(s.all)}</b>${back ? `<br>${sar(s.all)} ${back} = <b>${sar(s.left)} left</b>` : ''}`;
+  }
+  // The time box and the return date in the form follow each other.
+  function linkTime(changed) {
+    const put = (k, v) => { form[k] = v; if ($('#f-' + k)) $('#f-' + k).value = v; };
+    if (!isDate(form.g)) return;
+    if (changed === 'e' || (changed === 'g' && form.s === '')) {
+      if (!isDate(form.e) || form.e < form.g) { put('s', ''); return; }
+      const { n, d } = span(form.g, form.e);
+      if (d || !n) { put('s', String((later(form.e, 0) - later(form.g, 0)) / DAY)); put('v', 'd'); }
+      else { put('s', String(n % 12 ? n : n / 12)); put('v', n % 12 ? 'm' : 'y'); }
+    } else if (['s', 'v', 'g'].includes(changed)) {
+      const x = Number(form.s), size = { d: 36500, m: 1200, y: 100 }[form.v];
+      if (form.s === '' || !(x >= 0) || x > size) put('e', '');
+      else put('e', form.v === 'd' ? new Date(later(form.g, 0) + Math.round(x) * DAY).toISOString().slice(0, 10) : plusMonths(form.g, form.v === 'y' ? x * 12 : x));
+    }
+  }
+  // What is typed in the form, as a loan, or { error, field }.
+  function readLoan() {
+    const num = k => form[k] === '' ? NaN : round(Number(form[k]));
+    const l = { n: form.n.trim(), a: num('a'), i: num('i'), u: form.u, g: form.g, e: form.e, r: form.r === '' ? 0 : num('r'), p: form.p === '' ? 0 : num('p') };
+    const no = (field, error) => ({ field, error });
+    if (!l.n) return no('n', 'Write the name of the person.');
+    if (!(l.a > 0)) return no('a', 'Write the money given.');
+    if (!(l.i >= 0)) return no('i', 'Write the interest. Write 0 if there is none.');
+    if (l.i > 100) return no('i', 'Interest is in %, for example 2.');
+    if (!isDate(l.g)) return no('g', 'Choose the date given.');
+    if (!isDate(l.e)) return no('s', 'Write the time, or choose the return date.');
+    if (l.e < l.g) return no('e', 'The return date is before the date given.');
+    if (!(l.p >= 0)) return no('p', 'Check the interest already given.');
+    if (!(l.r >= 0)) return no('r', 'Check the money already returned.');
+    const s = sumsOf(l);
+    if (l.p > s.interest) return no('p', `Interest given is more than the expected interest of ${sar(s.interest)}. If you gave more time, make the time longer.`);
+    if (s.left < 0) return no('r', `That is more than what is left. The total is ${sar(s.all)}.`);
+    return l;
+  }
+  function preview() {
+    const l = readLoan();
+    if (l.error) return 'The total shows here when everything is filled in.';
+    const s = sumsOf(l);
+    return `${breakdown(l, s)}${s.till ? `<br>Interest is given ${paidFor(l, s)}.` : ''}`;
+  }
+  function loanForm() {
+    const number = (k, label, more) => `<label for="f-${k}">${label}</label>${more ? '<div class="pair">' : ''}<input id="f-${k}" type="number" inputmode="decimal" min="0" step="any" value="${esc(form[k])}" autocomplete="off">${more ? more + '</div>' : ''}`;
+    return `<form class="box" id="loan" novalidate><h2>${form.id ? 'Change this person' : 'New person'}</h2>
+      <div class="fields">
+        <div><label for="f-n">Person</label><input id="f-n" value="${esc(form.n)}" autocomplete="off" maxlength="80" placeholder="Name"></div>
+        <div>${number('a', 'Money given')}</div>
+        <div>${number('i', 'Interest', `<select id="f-u" aria-label="Interest is counted"><option value="m"${form.u === 'm' ? ' selected' : ''}>% a month</option><option value="y"${form.u === 'y' ? ' selected' : ''}>% a year</option></select>`)}</div>
+        <div>${number('s', 'Time', `<select id="f-v" aria-label="Time is in">${[['d', 'days'], ['m', 'months'], ['y', 'years']].map(([v, t]) => `<option value="${v}"${form.v === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`)}</div>
+        <div><label for="f-g">Date given</label><input id="f-g" type="date" value="${esc(form.g)}"></div>
+        <div><label for="f-e">Return date</label><input id="f-e" type="date" value="${esc(form.e)}"></div>
+        <div>${number('p', 'Interest already given')}</div>
+        <div>${number('r', 'Money already returned')}</div>
+      </div>
+      <p class="preview">${preview()}</p>
+      <p class="error" role="alert"></p>
+      <div class="foot"><button type="button" class="plain" data-act="closeform">Cancel</button><button class="main">Save</button></div></form>`;
+  }
+  function loans() {
+    const list = Object.keys(state.loans).map(id => Object.assign({ id }, state.loans[id], sumsOf(state.loans[id])));
+    if (!list.length) return `<div class="loans"><p class="muted">Nothing saved yet.${form ? '' : ' Tap Add to save the first person.'}</p></div>`;
+    // Next to return first, fully returned last.
+    list.sort((a, b) => (a.left === 0) - (b.left === 0) || a.e.localeCompare(b.e) || a.id.localeCompare(b.id));
+    const sum = k => total(list.map(l => ({ a: l[k] }))), back = round(sum('p') + sum('r'));
+    const cell = (label, text, c) => `<td data-l="${label}"${c ? ` class="${c}"` : ''}><span>${text}</span></td>`;
+    const heads = ['Money given', 'Interest', 'Time', 'Date given', 'Return date', 'Expected interest', 'Interest given', 'Money returned', 'Left to get'];
+    return `<div class="loans"><section class="hero"><div class="top-row"><p>Money given to everyone</p><p>${list.length} ${list.length === 1 ? 'person' : 'people'}</p></div>
+        <p class="big-sum">${sar(sum('a'))}</p><p>+ ${sar(sum('interest'))} interest = <b>${sar(sum('all'))}</b></p>
+        <div class="bar"><i style="width:${Math.min(100, back / sum('all') * 100)}%"></i></div>
+        <div class="ends"><p>Came back<b>${sar(back)}</b></p><p>Left to get<b>${sar(sum('left'))}</b></p></div></section>
+      <table><thead><tr><th class="t">Person</th>${heads.map(h => `<th>${h}</th>`).join('')}<th></th></tr></thead>${list.map(l => `<tbody><tr>
+        <td class="t">${esc(l.n)}</td>${cell(heads[0], sar(l.a))}${cell(heads[1], `${sar(l.i)}% a ${l.u === 'y' ? 'year' : 'month'}`)}${cell(heads[2], spanText(l.g, l.e))}${cell(heads[3], longDate(l.g))}${cell(heads[4], longDate(l.e))}
+        ${cell(heads[5], sar(l.interest))}${cell(heads[6], sar(l.p) + (l.till ? `<small>${paidFor(l, l)}</small>` : ''))}${cell(heads[7], sar(l.r))}${cell(heads[8], l.left ? sar(l.left) : '✓ All returned', 'left')}
+        <td class="act"><div class="do"><button class="link edit" data-act="editloan" data-id="${esc(l.id)}" aria-label="Edit ${esc(l.n)}">Edit</button><button class="link" data-act="droploan" data-id="${esc(l.id)}" aria-label="Remove ${esc(l.n)}">Remove</button></div></td></tr>
+        <tr class="how"><td colspan="11"><div>${breakdown(l, l)}</div></td></tr></tbody>`).join('')}</table></div>`;
+  }
+  function interest() {
+    view.innerHTML = `
+      <button class="top" data-act="menu">‹ Back</button>
+      <header><h1>Interest<small>Money given to people</small></h1>${form ? '' : '<button class="plain" data-act="addloan">+ Add</button>'}</header>
+      <div id="cloud">${cloudLine()}</div>
+      ${form ? loanForm() : ''}${loans()}`;
+  }
+  // Asks in a pop-up. Gives true only for the yes button.
+  function permit(title, text, yes, danger) {
+    const box = $('#ask');
+    if (!box.showModal) return Promise.resolve(confirm(title + '\n\n' + text));
+    if (box.open) return Promise.resolve(false);
+    $('#ask h2').textContent = title; $('#ask p').textContent = text;
+    $('#ask .main').textContent = yes; $('#ask .main').className = danger ? 'main danger' : 'main';
+    box.returnValue = '';
+    return new Promise(done => { box.addEventListener('close', () => done(box.returnValue === 'yes'), { once: true }); box.showModal(); });
+  }
+  function openForm(f) { form = f; render(); scrollTo(0, 0); $('#f-n').focus({ preventScroll: true }); }
+  function saveLoan() {
+    const l = readLoan();
+    if (l.error) { $('#loan .error').textContent = l.error; $('#f-' + l.field).focus(); return; }
+    const id = form.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    if (save(() => { state.loans[id] = l; })) { form = null; toast('Saved'); render(); scrollTo(0, 0); }
+  }
+
+  /* ---------- labor ---------- */
   function home() {
     const d = day(), on = d in state.days, all = places();
     const now = place !== null ? place : on ? state.days[d] : all[0] || '';
@@ -235,6 +460,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     const chips = all.filter(p => p !== now).slice(0, 3);
     const paid = state.money.map((m, i) => ({ m, i })).filter(x => x.m.d === d);
     view.innerHTML = `
+      <button class="top" data-act="menu">‹ Back</button>
       <header><h1>${picked ? fmt(d, { weekday: 'long' }) : 'Today'}<small>${fmt(d, picked ? { day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' })}</small></h1>
         <button class="plain icon" data-act="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Calendar</button></header>
       ${picked ? '<div class="past"><span>This is a past day.</span><button class="plain" data-act="today">Go to today</button></div>' : ''}
@@ -276,14 +502,15 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         <p class="muted">Green = present. Tap a day to fill or change it.</p></section>
       <section class="box sum">${summary(m)}</section>
       ${s.worked.length ? `<section class="box"><h2>Places</h2><ul>${Object.keys(by).sort((a, b) => by[b] - by[a]).map(p => `<li><span>${esc(p)}</span><b>${days(by[p])}</b></li>`).join('')}</ul></section>` : ''}
-      <section class="box"><h2>Online</h2>${state.sync.uid ? `<div id="cloud">${cloudLine()}</div><p class="muted">Signed in as ${esc(state.sync.email)}. <button class="link" data-act="signout">Sign out</button></p>`
-        : `<div id="cloud">${cloudLine()}</div>`}</section>
+      <div id="cloud">${cloudLine()}</div>
       <section class="box"><h2>Safe copy</h2><div class="foot"><button class="plain" data-act="copy">Save a copy</button><button class="plain" data-act="restore">Restore</button></div>
-        <p class="muted">${state.copied ? 'Last copy: ' + fmt(state.copied, { day: 'numeric', month: 'long' }) + '.' : 'No copy saved yet.'}</p></section>`;
+        <p class="muted">${state.copied ? 'Last copy: ' + fmt(state.copied, { day: 'numeric', month: 'long' }) + '.' : 'No copy saved yet.'} It has the labor and interest records.</p></section>`;
   }
   function login() {
+    const here = Object.keys(records(state)).length && !state.sync.uid;
     view.innerHTML = `
-      <header><h1>Save online<small>Sign in once on this phone</small></h1><button class="plain" data-act="today">Back</button></header>
+      <header><h1>Wage Book<small>Sign in once on this phone</small></h1>${state.sync.uid ? '<button class="plain" data-act="menu">Back</button>' : ''}</header>
+      ${here ? '<p class="cloud ask">The records on this phone are safe. Sign in to see them.</p>' : ''}
       <form class="box" id="login" novalidate>
         <label for="email">Email</label><input id="email" type="email" autocomplete="username" autocapitalize="none" value="${esc(state.sync.email)}">
         <label for="password" class="gap">Password</label><input id="password" type="password" autocomplete="current-password">
@@ -292,9 +519,16 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
       </form>`;
   }
   const at = name => location.hash === '#' + name;
-  function render() { if (at('calendar')) calendar(); else if (at('signin')) login(); else home(); }
+  function render() {
+    view.className = state.sync.uid && at('interest') ? 'wide' : '';
+    if (!state.sync.uid || at('signin')) login();
+    else if (at('labor')) home();
+    else if (at('calendar')) calendar();
+    else if (at('interest')) interest();
+    else menu();
+  }
   function show(hash) {
-    place = null; wage = null; amount = '';
+    place = null; wage = null; amount = ''; form = null;
     if (location.hash === hash || (!hash && !location.hash)) { render(); scrollTo(0, 0); } else location.hash = hash;
   }
 
@@ -321,8 +555,30 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
       save(() => { state.money.splice(Number(el.dataset.i), 1); }) && toast('Removed'); render();
     },
     calendar() { month = day().slice(0, 7); show('#calendar'); },
-    today() { picked = ''; show(''); },
-    pick(el) { picked = el.dataset.d === today() ? '' : el.dataset.d; show(''); },
+    today() { picked = ''; show('#labor'); },
+    pick(el) { picked = el.dataset.d === today() ? '' : el.dataset.d; show('#labor'); },
+    menu() { show(''); },
+    labor() { picked = ''; show('#labor'); },
+    interest() { show('#interest'); },
+    addloan() {
+      const last = Object.keys(state.loans).sort().pop();
+      openForm({ id: '', n: '', a: '', i: '', u: last ? state.loans[last].u : 'm', g: today(), e: '', s: '', v: 'm', r: '', p: '' });
+    },
+    async editloan(el) {
+      const id = el.dataset.id;
+      if (!state.loans[id] || !await permit(`Change ${state.loans[id].n}?`, 'You can edit the details and then tap Save.', 'Yes, change')) return;
+      const l = state.loans[id];  // may have been removed on another phone meanwhile
+      if (!l || !at('interest')) return;
+      openForm({ id, n: l.n, a: String(l.a), i: String(l.i), u: l.u, g: l.g, e: l.e, s: '', v: 'm', r: l.r ? String(l.r) : '', p: l.p ? String(l.p) : '' });
+      linkTime('e');
+    },
+    closeform() { form = null; render(); },
+    async droploan(el) {
+      const id = el.dataset.id, l = state.loans[id];
+      if (!l || !await permit(`Remove ${l.n}?`, `Money given ${sar(l.a)}, left to get ${sar(sumsOf(l).left)}. This record will be deleted and cannot be brought back.`, 'Yes, remove', true) || !state.loans[id]) return;
+      if (save(() => { delete state.loans[id]; })) { if (form && form.id === id) form = null; toast('Removed'); }
+      render();
+    },
     month(el) {
       const f = toDate(month || day().slice(0, 7));
       month = iso(new Date(f.getFullYear(), f.getMonth() + Number(el.dataset.n), 1)).slice(0, 7); render();
@@ -342,9 +598,11 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         let s = null;
         try { s = JSON.parse(await pick.files[0].text()); } catch (e) { /* checked next */ }
         if (!valid(s)) { toast('This file is not a copy from this app.', true); return; }
-        const say = x => `${days(Object.keys(x.days).length)} present, ${sar(total(x.money))} SAR`;
+        // Copies made before the interest page have no loans: the ones here are kept.
+        const kept = s.loans || state.loans;
+        const say = x => `${days(Object.keys(x.days).length)} present, ${sar(total(x.money))} SAR, ${Object.keys(x.loans || kept).length} in Interest`;
         if (!confirm(`Replace the records on this phone?\n\nOn this phone: ${say(state)}\nIn the file: ${say(s)}${state.sync.uid ? '\n\nThe online records change too.' : ''}`)) return;
-        save(() => { state = { v: 1, days: s.days, wages: s.wages || {}, money: s.money, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '', sync: state.sync }; }) && toast('Restored');
+        save(() => { state = { v: 1, days: s.days, wages: s.wages || {}, money: s.money, loans: kept, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '', sync: state.sync }; }) && toast('Restored');
         render();
       };
       pick.click();
@@ -357,6 +615,11 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     if (e.target.id === 'place') place = e.target.value;
     if (e.target.id === 'wage') wage = e.target.value;
     if (e.target.id === 'amount') amount = e.target.value;
+    if (form && e.target.closest('#loan')) {
+      form[e.target.id.slice(2)] = e.target.value;
+      linkTime(e.target.id.slice(2));
+      $('#loan .preview').innerHTML = preview(); $('#loan .error').textContent = '';
+    }
   });
   // Changing the place or wage on a day already marked saves it. The boxes above are not redrawn,
   // so a tap on Save or Present still lands.
@@ -388,16 +651,17 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   view.addEventListener('submit', e => {
     e.preventDefault();
     if (e.target.id === 'login') { signIn(); return; }
+    if (e.target.id === 'loan') { saveLoan(); return; }
     const a = Math.round(Number($('#amount').value) * 100) / 100;
     if (!(a > 0)) { toast('Write the amount first.', true); $('#amount').focus(); return; }
     if (save(() => { state.money.push({ d: day(), a }); })) { amount = ''; toast(sar(a) + ' SAR saved'); }
     render();
   });
-  window.addEventListener('hashchange', () => { place = null; wage = null; render(); scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { place = null; wage = null; form = null; if ($('#ask').open) $('#ask').close(); render(); scrollTo(0, 0); });
   // Left open overnight: come back to the new day.
   let opened = today();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && today() !== opened) { opened = today(); picked = ''; month = ''; place = null; wage = null; render(); }
+    if (!document.hidden && today() !== opened) { opened = today(); picked = ''; month = ''; place = null; wage = null; if (!form && !$('#login')) render(); }
   });
 
   /* ---------- online copy ---------- */
@@ -409,7 +673,6 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   };
   function cloudLine() {
     const ask = (text, label) => `<p class="cloud ask"><span>${text}</span><button class="plain" data-act="signin">${label}</button></p>`;
-    if (!state.sync.uid) return ask('Records are only on this phone.', 'Save online');
     if (cloud === 'signin') return ask('Sign in again to save online.', 'Sign in');
     if (cloud === 'bad') return '<p class="cloud bad">Online saving is not working. Records are safe on this phone.</p>';
     if (cloud === 'busy') return '<p class="cloud">Saving online…</p>';
@@ -419,9 +682,10 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   function setCloud(c) { cloud = c; if ($('#cloud')) $('#cloud').innerHTML = cloudLine(); }
   // Shows records that came from online without disturbing what he is typing.
   function refresh() {
-    if (at('signin')) return;
+    if ($('#login')) return;
+    if ($('.loans')) { $('.loans').outerHTML = loans(); return; }
     const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
-    if (at('calendar') || !typing) { render(); return; }
+    if (!at('labor') || !typing) { render(); return; }
     $('.sum').innerHTML = summary(day().slice(0, 7));
     $('.dates').outerHTML = dates();
   }
@@ -446,9 +710,10 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     });
     return found;
   }
-  const goodRecord = (d, r) => /^\d{4}-\d\d-\d\d$/.test(d) && r && typeof r.t === 'number' && (r.p === null || typeof r.p === 'string') &&
+  const isLoan = key => key.startsWith(LOAN);
+  const goodRecord = (d, r) => isLoan(d) ? !!r && typeof r.t === 'number' && (r.n === null || goodLoan(r)) : /^\d{4}-\d\d-\d\d$/.test(d) && r && typeof r.t === 'number' && (r.p === null || typeof r.p === 'string') &&
     (r.w === null || (typeof r.w === 'number' && r.w > 0)) && Array.isArray(r.m) && r.m.every(a => typeof a === 'number' && a > 0);
-  // Takes over every online day that is newer than the one on this phone.
+  // Takes over every online day or loan that is newer than the one on this phone.
   function take(found) {
     const newer = Object.keys(found).filter(d => goodRecord(d, found[d]) && found[d].t > (state.sync.t[d] || 0));
     if (!newer.length) return;
@@ -456,6 +721,12 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     state.money = state.money.filter(x => !changed.has(x.d));
     newer.forEach(d => {
       const r = found[d];
+      if (isLoan(d)) {
+        const id = d.slice(LOAN.length);
+        delete state.sync.dirty[d]; state.sync.t[d] = r.t;
+        if (r.n === null) delete state.loans[id]; else state.loans[id] = { n: r.n, a: r.a, i: r.i, u: r.u, g: r.g, e: r.e, r: r.r, p: r.p || 0 };
+        return;
+      }
       delete state.days[d]; delete state.wages[d]; delete state.sync.dirty[d];
       if (r.p !== null) { state.days[d] = r.p; if (r.w) state.wages[d] = r.w; }
       r.m.forEach(a => state.money.push({ d, a }));
@@ -474,7 +745,8 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         Object.keys(state.sync.dirty).filter(d => d.startsWith(m)).forEach(d => {
           const dd = d.slice(8), time = state.sync.t[d];
           if (online[dd] && online[dd].t > time) { newer[d] = online[dd]; return; }
-          send[dd] = Object.assign({ p: null, w: null, m: [] }, all[d], { t: time });
+          const none = isLoan(d) ? { n: null, a: null, i: null, u: null, g: null, e: null, r: null, p: null } : { p: null, w: null, m: [] };
+          send[dd] = Object.assign(none, all[d], { t: time });
           sent[d] = time;
         });
         if (Object.keys(send).length) t.set(ref, { days: send }, { merge: true });
@@ -521,7 +793,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
 
   async function signIn() {
     const email = $('#email').value.trim(), password = $('#password').value, button = $('#login .big'), error = $('#login .error');
-    const fail = text => { if (!at('signin')) return; error.textContent = text; button.disabled = false; button.textContent = 'Sign in'; };
+    const fail = text => { if (!button.isConnected) return; error.textContent = text; button.disabled = false; button.textContent = 'Sign in'; };
     error.textContent = '';
     if (!email || !password) { fail('Write the email and password.'); return; }
     button.disabled = true; button.textContent = 'Please wait…';
@@ -547,11 +819,14 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   // First sign-in on this phone: records already here are only added if he agrees.
   function join(uid, email, found) {
     const here = records(state), list = Object.keys(here), sync = Object.assign(noSync(), { uid, email });
-    if (list.length) {
+    const fresh = list.filter(d => !found[d]);
+    if (fresh.length) {
       localStorage.setItem(KEY + '-before-online', JSON.stringify(state));
-      if (confirm(`This phone already has ${days(list.length)} saved.\n\nOK = add them to the online records.\nCancel = leave them out.`))
-        list.filter(d => !found[d]).forEach(d => { sync.t[d] = Date.now(); sync.dirty[d] = 1; });
-      else { state.days = {}; state.wages = {}; state.money = []; }
+      const lent = fresh.filter(isLoan).length, other = fresh.length - lent;
+      const what = [other ? days(other) : '', lent ? `${lent} in Interest` : ''].filter(Boolean).join(' and ');
+      if (confirm(`This phone has ${what} not saved online yet.\n\nOK = add them to the online records.\nCancel = leave them out.`))
+        fresh.forEach(d => { sync.t[d] = Date.now(); sync.dirty[d] = 1; });
+      else { state.days = {}; state.wages = {}; state.money = []; state.loans = {}; }
     }
     state.sync = sync;
     localStorage.setItem(KEY, JSON.stringify(state));
@@ -559,11 +834,11 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   }
   function signOut(el) {
     const waiting = Object.keys(state.sync.dirty).length;
-    if (!sure(el, waiting ? `${days(waiting)} not online yet. Tap again to sign out` : 'Tap again to sign out')) return;
+    if (!sure(el, waiting ? `${waiting} not online yet. Tap again to sign out` : 'Tap again to sign out')) return;
     state.sync = noSync();
     localStorage.setItem(KEY, JSON.stringify(state));
     connect().then(c => c.a.signOut(c.auth)).catch(() => {});
-    render(); toast('Signed out. Records stay on this phone.');
+    show(''); toast('Signed out');
   }
   window.addEventListener('online', () => sync(true));
   window.addEventListener('offline', () => setCloud('wait'));
