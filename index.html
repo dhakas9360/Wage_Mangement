@@ -40,14 +40,18 @@ li { display: flex; align-items: center; justify-content: space-between; gap: 12
 li:first-child { border-top: 0; }
 .sum { display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding: 0; text-align: left; }
 .sum div { padding: 14px 16px; }
-.sum div + div { border-left: 1px solid var(--line); }
+.sum .wide { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
+.sum .wide + div { border-right: 1px solid var(--line); }
 .sum span { display: block; color: var(--muted); font-size: .9rem; }
 .sum b { font-size: 1.5rem; }
 .sum small { color: var(--muted); font-weight: 400; font-size: .9rem; }
 .dates { padding: 0; overflow: hidden; }
 .dates ul { margin: 0; }
-.dates .cols, .dates li button { display: grid; grid-template-columns: 8.2rem minmax(0, 1fr); gap: 10px; width: 100%; padding: 12px 16px; text-align: left; }
-.dates .cols { color: var(--muted); font-size: .9rem; border-bottom: 1px solid var(--line); }
+.dates .cols, .dates li button { display: grid; grid-template-columns: 5.9rem minmax(0, 1fr) 3.8rem; gap: 8px; font-size: .92rem; width: 100%; padding: 12px 16px; text-align: left; }
+.dates .cols { color: var(--muted); border-bottom: 1px solid var(--line); }
+.dates b { white-space: nowrap; }
+.r { text-align: right; }
+.gap { margin-top: 16px; }
 .dates li button { min-height: 52px; border: 0; background: none; }
 .dates :focus-visible { outline-offset: -3px; }
 h2 { font-size: 1.05rem; margin: 0 0 8px; }
@@ -77,7 +81,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
 (function () {
   'use strict';
   /*
-   * Saved data: { v: 1, days: { 'YYYY-MM-DD': place }, money: [{ d: 'YYYY-MM-DD', a: amount }], copied: date }
+   * Saved data: { v: 1, days: { 'YYYY-MM-DD': place }, wages: { 'YYYY-MM-DD': amount }, money: [{ d: 'YYYY-MM-DD', a: amount }], copied: date }
    * A date in `days` means he was present. The first version of this app (many workers) used the
    * key 'wage-book'. That data is left alone.
    */
@@ -100,17 +104,18 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     try {
       return s.v === 1 && !Array.isArray(s.days) && Array.isArray(s.money) &&
         Object.keys(s.days).every(d => date(d) && typeof s.days[d] === 'string') &&
+        (s.wages === undefined || Object.keys(s.wages).every(d => date(d) && typeof s.wages[d] === 'number' && s.wages[d] > 0)) &&
         s.money.every(m => date(m.d) && typeof m.a === 'number' && isFinite(m.a) && m.a > 0);
     } catch (e) { return false; }
   }
   function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      try { const s = JSON.parse(raw); if (valid(s)) return s; } catch (e) { /* reported below */ }
+      try { const s = JSON.parse(raw); if (valid(s)) return Object.assign(s, { wages: s.wages || {} }); } catch (e) { /* reported below */ }
       localStorage.setItem(KEY + '-damaged', raw);
       setTimeout(() => toast('Saved records could not be read. Restore your last copy.', true));
     }
-    return { v: 1, days: {}, money: [], copied: '' };
+    return { v: 1, days: {}, wages: {}, money: [], copied: '' };
   }
   let state = load();
   function save(change) {
@@ -131,6 +136,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   let picked = '';          // a past day chosen in the calendar, '' = today
   let month = '';           // month shown in the calendar
   let place = null;         // place typed but not saved yet
+  let wage = null;          // daily wage typed but not saved yet
   let amount = '';          // money typed but not saved yet
   const day = () => picked || today();
 
@@ -140,21 +146,42 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   }
   function sums(m) {
     const worked = Object.keys(state.days).filter(d => d.startsWith(m)).sort();
-    return { worked, money: state.money.filter(x => x.d.startsWith(m)) };
+    return { worked, wages: total(worked.map(d => ({ a: state.wages[d] || 0 }))), money: state.money.filter(x => x.d.startsWith(m)) };
   }
-  const summary = m => { const s = sums(m); return `<div><span>Days present</span><b>${s.worked.length}</b></div><div><span>Money</span><b>${sar(total(s.money))}</b> <small>SAR</small></div>`; };
+  const summary = m => { const s = sums(m); return `<div class="wide"><span>Days present</span><b>${s.worked.length}</b></div><div><span>Wages</span><b>${sar(s.wages)}</b> <small>SAR</small></div><div><span>Money received</span><b>${sar(total(s.money))}</b> <small>SAR</small></div>`; };
+
+  // The usual wage: the most common of the last 3 days, so one half day does not carry over.
+  // A new rate fills in by itself once it has been written on two days.
+  function usualWage() {
+    const last = Object.keys(state.wages).sort().slice(-3).reverse().map(d => state.wages[d]);
+    return last.find((a, i) => last.indexOf(a, i + 1) > 0) || last[0] || '';
+  }
+  // '' = left empty, NaN = not a usable amount.
+  function readWage() {
+    const el = $('#wage'), a = Math.round(Number(el.value) * 100) / 100;
+    return el.value === '' && !el.validity.badInput ? '' : a > 0 ? a : NaN;
+  }
+  function setWage(d, a) { if (a === '') delete state.wages[d]; else state.wages[d] = a; }
+  // The first time a wage is written, days marked earlier have none. Offer to fill them together.
+  function fillOthers(d, a) {
+    const rest = Object.keys(state.days).filter(x => x !== d);
+    if (a === '' || !rest.length || Object.keys(state.wages).some(x => x !== d)) return;
+    if (confirm(`Use ${sar(a)} SAR for the other ${days(rest.length)} already marked too?`))
+      save(() => { rest.forEach(x => { state.wages[x] = a; }); });
+  }
 
   // Every date he was present in the month, newest first. Tapping one opens that day.
   function dates(m) {
     const worked = sums(m).worked.reverse();
     if (!worked.length) return '';
-    return `<section class="box dates"><div class="cols"><b>Date</b><b>Place</b></div><ul>${worked.map(d =>
-      `<li><button data-act="pick" data-d="${d}"><b>${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</b><span>${esc(state.days[d]) || '–'}</span></button></li>`).join('')}</ul></section>`;
+    return `<section class="box dates"><div class="cols"><b>Date</b><b>Place</b><b class="r">Wage</b></div><ul>${worked.map(d =>
+      `<li><button data-act="pick" data-d="${d}"><b>${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</b><span>${esc(state.days[d]) || '–'}</span><span class="r">${state.wages[d] ? sar(state.wages[d]) : '–'}</span></button></li>`).join('')}</ul></section>`;
   }
 
   function home() {
     const d = day(), on = d in state.days, all = places();
     const now = place !== null ? place : on ? state.days[d] : all[0] || '';
+    const pay = wage !== null ? wage : on ? state.wages[d] || '' : usualWage();
     const chips = all.filter(p => p !== now).slice(0, 3);
     const paid = state.money.map((m, i) => ({ m, i })).filter(x => x.m.d === d);
     view.innerHTML = `
@@ -165,6 +192,8 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         <label for="place">Place</label>
         <input id="place" value="${esc(now)}" placeholder="Where did you work?" autocomplete="off" enterkeyhint="done" maxlength="80">
         ${chips.length ? `<div class="chips">${chips.map(p => `<button data-act="chip" data-place="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
+        <label for="wage" class="gap">Daily wage (SAR)</label>
+        <input id="wage" type="number" inputmode="decimal" min="0" step="any" value="${esc(pay)}" placeholder="For example 150" autocomplete="off" enterkeyhint="done">
         <button class="present${on ? ' on' : ''}" data-act="present" aria-pressed="${on}">${on ? '✓ Present' : 'Present'}</button>
         ${on ? '<div class="saved"><span>Saved</span><button class="link" data-act="undo">Remove</button></div>' : ''}
       </section>
@@ -202,7 +231,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   const inCalendar = () => location.hash === '#calendar';
   function render() { if (inCalendar()) calendar(); else home(); }
   function show(hash) {
-    place = null; amount = '';
+    place = null; wage = null; amount = '';
     if (location.hash === hash || (!hash && !location.hash)) { render(); scrollTo(0, 0); } else location.hash = hash;
   }
 
@@ -210,13 +239,14 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   const sure = (el, text) => { if (el.dataset.sure) return true; el.dataset.sure = '1'; el.textContent = text; return false; };
   const actions = {
     present() {
-      const p = $('#place').value.trim();
-      if (save(() => { state.days[day()] = p; })) toast('Saved');
-      place = null; render();
+      const d = day(), p = $('#place').value.trim(), a = readWage();
+      if (Number.isNaN(a)) { toast('Check the daily wage.', true); $('#wage').focus(); return; }
+      if (save(() => { state.days[d] = p; setWage(d, a); })) { toast('Saved'); fillOthers(d, a); }
+      place = null; wage = null; render();
     },
     undo(el) {
       if (!sure(el, 'Tap again to remove')) return;
-      save(() => { delete state.days[day()]; }) && toast('Removed'); render();
+      save(() => { delete state.days[day()]; delete state.wages[day()]; }) && toast('Removed'); render();
     },
     chip(el) {
       place = el.dataset.place;
@@ -251,7 +281,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         if (!valid(s)) { toast('This file is not a copy from this app.', true); return; }
         const say = x => `${days(Object.keys(x.days).length)} present, ${sar(total(x.money))} SAR`;
         if (!confirm(`Replace the records on this phone?\n\nOn this phone: ${say(state)}\nIn the file: ${say(s)}`)) return;
-        save(() => { state = { v: 1, days: s.days, money: s.money, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '' }; }) && toast('Restored');
+        save(() => { state = { v: 1, days: s.days, wages: s.wages || {}, money: s.money, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '' }; }) && toast('Restored');
         render();
       };
       pick.click();
@@ -260,19 +290,28 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   view.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) actions[el.dataset.act](el); });
   view.addEventListener('input', e => {
     if (e.target.id === 'place') place = e.target.value;
+    if (e.target.id === 'wage') wage = e.target.value;
     if (e.target.id === 'amount') amount = e.target.value;
   });
-  // Changing the place on a day already marked saves it. Only the list below is redrawn, so a tap on Save or Present still lands.
+  // Changing the place or wage on a day already marked saves it. The boxes above are not redrawn,
+  // so a tap on Save or Present still lands.
   view.addEventListener('change', e => {
-    const d = day();
-    if (e.target.id !== 'place' || !(d in state.days)) return;
-    const p = e.target.value.trim();
-    if (p !== state.days[d] && save(() => { state.days[d] = p; })) {
+    const d = day(), id = e.target.id;
+    if ((id !== 'place' && id !== 'wage') || !(d in state.days)) return;
+    if (id === 'place') {
+      const p = e.target.value.trim();
+      if (p === state.days[d] || !save(() => { state.days[d] = p; })) return;
       place = null; toast('Place saved');
-      $('.dates').outerHTML = dates(d.slice(0, 7));
+    } else {
+      const a = readWage();
+      if (Number.isNaN(a)) { wage = null; e.target.value = state.wages[d] || ''; toast('Check the daily wage.', true); return; }
+      if (a === (state.wages[d] || '') || !save(() => setWage(d, a))) return;
+      wage = null; toast('Wage saved'); fillOthers(d, a);
     }
+    $('.sum').innerHTML = summary(d.slice(0, 7));
+    $('.dates').outerHTML = dates(d.slice(0, 7));
   });
-  view.addEventListener('keydown', e => { if (e.target.id === 'place' && e.key === 'Enter') e.target.blur(); });
+  view.addEventListener('keydown', e => { if ((e.target.id === 'place' || e.target.id === 'wage') && e.key === 'Enter') e.target.blur(); });
   view.addEventListener('submit', e => {
     e.preventDefault();
     const a = Math.round(Number($('#amount').value) * 100) / 100;
@@ -280,11 +319,11 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     if (save(() => { state.money.push({ d: day(), a }); })) { amount = ''; toast(sar(a) + ' SAR saved'); }
     render();
   });
-  window.addEventListener('hashchange', () => { place = null; render(); scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { place = null; wage = null; render(); scrollTo(0, 0); });
   // Left open overnight: come back to the new day.
   let opened = today();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && today() !== opened) { opened = today(); picked = ''; month = ''; place = null; render(); }
+    if (!document.hidden && today() !== opened) { opened = today(); picked = ''; month = ''; place = null; wage = null; render(); }
   });
 
   render();
