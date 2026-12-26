@@ -8,15 +8,274 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css">
+<style>
+:root { color-scheme: light; --ink: #16232f; --muted: #55636f; --line: #cfd8df; --blue: #173a5e; --green: #17663d; --red: #a92a1f; --amber: #fdf1d3; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f1f4f6; color: var(--ink); font: 19px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; }
+main { max-width: 480px; margin: 0 auto; padding: 16px 16px calc(80px + env(safe-area-inset-bottom)); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid #f0b323; outline-offset: 2px; }
+h1 { font-size: 1.5rem; line-height: 1.2; margin: 0; }
+h1 small { display: block; font-size: 1rem; font-weight: 400; color: var(--muted); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; margin-bottom: 14px; }
+.box { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.plain { min-height: 52px; padding: 8px 16px; border: 1px solid #8c9ba8; border-radius: 10px; background: #fff; color: var(--blue); font-weight: 600; }
+.icon { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: 8px; font-size: .8rem; }
+.icon svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.past { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--amber); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+label { display: block; font-weight: 700; margin-bottom: 6px; }
+input { width: 100%; min-height: 56px; padding: 8px 14px; border: 1px solid #8c9ba8; border-radius: 10px; background: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chips button { min-height: 46px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--line); border-radius: 23px; background: #e4ecf4; color: var(--blue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.present { width: 100%; min-height: 104px; margin-top: 16px; border: 3px solid var(--green); border-radius: 14px; background: #fff; color: var(--green); font-size: 1.7rem; font-weight: 700; }
+.present.on { background: var(--green); color: #fff; }
+.saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; color: var(--green); font-weight: 600; }
+.link { min-height: 48px; padding: 8px 4px; border: 0; background: none; color: var(--red); text-decoration: underline; }
+.add { display: flex; gap: 10px; }
+.add input { flex: 1; min-width: 0; font-weight: 700; font-size: 1.2rem; }
+.add button { border: 0; border-radius: 10px; padding: 0 26px; background: var(--blue); color: #fff; font-weight: 700; }
+ul { list-style: none; margin: 8px 0 0; padding: 0; }
+li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+li:first-child { border-top: 0; }
+.sum { display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding: 0; text-align: left; }
+.sum div { padding: 14px 16px; }
+.sum div + div { border-left: 1px solid var(--line); }
+.sum span { display: block; color: var(--muted); font-size: .9rem; }
+.sum b { font-size: 1.5rem; }
+.sum small { color: var(--muted); font-weight: 400; font-size: .9rem; }
+h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.month button { width: 56px; padding: 0; font-size: 1.5rem; }
+.month button:disabled { opacity: .3; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal span { text-align: center; color: var(--muted); font-size: .8rem; }
+.cal button { height: 54px; padding: 4px 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; line-height: 1.15; }
+.cal button small { display: block; font-size: .62rem; height: .8rem; }
+.cal .on { background: var(--green); border-color: var(--green); color: #fff; font-weight: 700; }
+.cal .today { box-shadow: 0 0 0 3px #f0b323; }
+.cal :disabled { border-color: transparent; background: none; color: #9aa6b0; cursor: default; }
+.muted { color: var(--muted); font-size: .92rem; margin: 12px 0 0; }
+.foot { display: flex; gap: 10px; }
+.foot button { flex: 1; }
+#toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 14px 20px; border-radius: 10px; background: var(--ink); color: #fff; opacity: 0; pointer-events: none; }
+#toast.show { opacity: 1; }
+#toast.bad { background: var(--red); }
+</style>
 </head>
 <body>
-<nav id="nav" aria-label="Main"></nav>
-<main id="view" tabindex="-1"></main>
-<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+<main id="view"></main>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>Wage Book needs JavaScript turned on.</noscript>
-<script src="logic.js"></script>
-<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  /*
+   * Saved data: { v: 1, days: { 'YYYY-MM-DD': place }, money: [{ d: 'YYYY-MM-DD', a: amount }], copied: date }
+   * A date in `days` means he was present. The first version of this app (many workers) used the
+   * key 'wage-book'. That data is left alone.
+   */
+  const KEY = 'my-days';
+  const $ = s => document.querySelector(s);
+  const view = $('#view');
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const today = () => iso(new Date());
+  const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); };
+  const fmt = (s, o) => toDate(s).toLocaleDateString('en-GB', o);
+  const sar = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const total = list => Math.round(list.reduce((t, m) => t + m.a, 0) * 100) / 100;
+  const days = n => n + (n === 1 ? ' day' : ' days');
+
+  /* ---------- saving ---------- */
+  function valid(s) {
+    const date = d => /^\d{4}-\d\d-\d\d$/.test(d);
+    try {
+      return s.v === 1 && !Array.isArray(s.days) && Array.isArray(s.money) &&
+        Object.keys(s.days).every(d => date(d) && typeof s.days[d] === 'string') &&
+        s.money.every(m => date(m.d) && typeof m.a === 'number' && isFinite(m.a) && m.a > 0);
+    } catch (e) { return false; }
+  }
+  function load() {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      try { const s = JSON.parse(raw); if (valid(s)) return s; } catch (e) { /* reported below */ }
+      localStorage.setItem(KEY + '-damaged', raw);
+      setTimeout(() => toast('Saved records could not be read. Restore your last copy.', true));
+    }
+    return { v: 1, days: {}, money: [], copied: '' };
+  }
+  let state = load();
+  function save(change) {
+    const before = JSON.stringify(state);
+    change();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+    catch (e) { state = JSON.parse(before); toast('Not saved: the phone has no space left.', true); return false; }
+  }
+  window.addEventListener('storage', e => { if (e.key === KEY) { state = load(); render(); } });
+
+  function toast(text, bad) {
+    const t = $('#toast');
+    t.textContent = text; t.className = bad ? 'show bad' : 'show';
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.className = ''; }, bad ? 6000 : 1800);
+  }
+
+  /* ---------- screens ---------- */
+  let picked = '';          // a past day chosen in the calendar, '' = today
+  let month = '';           // month shown in the calendar
+  let place = null;         // place typed but not saved yet
+  let amount = '';          // money typed but not saved yet
+  const day = () => picked || today();
+
+  // Newest first, without repeats.
+  function places() {
+    return [...new Set(Object.keys(state.days).sort().reverse().map(d => state.days[d]).filter(Boolean))];
+  }
+  function sums(m) {
+    const worked = Object.keys(state.days).filter(d => d.startsWith(m)).sort();
+    return { worked, money: state.money.filter(x => x.d.startsWith(m)) };
+  }
+  const summary = m => { const s = sums(m); return `<div><span>Days present</span><b>${s.worked.length}</b></div><div><span>Money</span><b>${sar(total(s.money))}</b> <small>SAR</small></div>`; };
+
+  function home() {
+    const d = day(), on = d in state.days, all = places();
+    const now = place !== null ? place : on ? state.days[d] : all[0] || '';
+    const chips = all.filter(p => p !== now).slice(0, 3);
+    const paid = state.money.map((m, i) => ({ m, i })).filter(x => x.m.d === d);
+    view.innerHTML = `
+      <header><h1>${picked ? fmt(d, { weekday: 'long' }) : 'Today'}<small>${fmt(d, picked ? { day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' })}</small></h1>
+        <button class="plain icon" data-act="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Calendar</button></header>
+      ${picked ? '<div class="past"><span>This is a past day.</span><button class="plain" data-act="today">Go to today</button></div>' : ''}
+      <section class="box">
+        <label for="place">Place</label>
+        <input id="place" value="${esc(now)}" placeholder="Where did you work?" autocomplete="off" enterkeyhint="done" maxlength="80">
+        ${chips.length ? `<div class="chips">${chips.map(p => `<button data-act="chip" data-place="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
+        <button class="present${on ? ' on' : ''}" data-act="present" aria-pressed="${on}">${on ? '✓ Present' : 'Present'}</button>
+        ${on ? '<div class="saved"><span>Saved</span><button class="link" data-act="undo">Remove</button></div>' : ''}
+      </section>
+      <section class="box">
+        <label for="amount">Money received (SAR)</label>
+        <form class="add" novalidate><input id="amount" type="number" inputmode="decimal" min="0" step="any" value="${esc(amount)}" autocomplete="off"><button>Save</button></form>
+        ${paid.length ? `<ul>${paid.map(x => `<li><b>${sar(x.m.a)} SAR</b><button class="link" data-act="drop" data-i="${x.i}">Remove</button></li>`).join('')}</ul>` : ''}
+      </section>
+      <h2>${fmt(d, { month: 'long', year: 'numeric' })}</h2>
+      <button class="box sum" data-act="calendar" aria-label="Open the calendar">${summary(d.slice(0, 7))}</button>`;
+  }
+
+  function calendar() {
+    const m = month || day().slice(0, 7), first = toDate(m), t = today(), s = sums(m);
+    const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    let cells = '';
+    for (let n = 1; n <= count; n++) {
+      const d = m + '-' + pad(n), got = total(s.money.filter(x => x.d === d)), on = d in state.days;
+      cells += `<button data-act="pick" data-d="${d}" class="${on ? 'on' : ''}${d === t ? ' today' : ''}"${n === 1 ? ` style="grid-column:${first.getDay() + 1}"` : ''}${d > t ? ' disabled' : ''}
+        aria-label="${fmt(d, { day: 'numeric', month: 'long' })}${on ? ', present' : ''}${got ? `, ${sar(got)} SAR` : ''}">${n}<small>${got ? sar(Math.round(got)) : ''}</small></button>`;
+    }
+    const by = {};
+    s.worked.forEach(d => { const p = state.days[d] || 'No place written'; by[p] = (by[p] || 0) + 1; });
+    view.innerHTML = `
+      <header><h1>Calendar</h1><button class="plain" data-act="today">Go to today</button></header>
+      <section class="box"><div class="month"><button class="plain" data-act="month" data-n="-1" aria-label="Previous month">‹</button><b>${fmt(m, { month: 'long', year: 'numeric' })}</b>
+        <button class="plain" data-act="month" data-n="1" aria-label="Next month"${m >= t.slice(0, 7) ? ' disabled' : ''}>›</button></div>
+        <div class="cal">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<span>${x}</span>`).join('')}${cells}</div>
+        <p class="muted">Green = present. Tap a day to fill or change it.</p></section>
+      <section class="box sum">${summary(m)}</section>
+      ${s.worked.length ? `<section class="box"><h2>Places</h2><ul>${Object.keys(by).sort((a, b) => by[b] - by[a]).map(p => `<li><span>${esc(p)}</span><b>${days(by[p])}</b></li>`).join('')}</ul></section>` : ''}
+      <section class="box"><h2>Safe copy</h2><div class="foot"><button class="plain" data-act="copy">Save a copy</button><button class="plain" data-act="restore">Restore</button></div>
+        <p class="muted">Records are only on this phone. ${state.copied ? 'Last copy: ' + fmt(state.copied, { day: 'numeric', month: 'long' }) + '.' : 'No copy saved yet.'}</p></section>`;
+  }
+  const inCalendar = () => location.hash === '#calendar';
+  function render() { if (inCalendar()) calendar(); else home(); }
+  function show(hash) {
+    place = null; amount = '';
+    if (location.hash === hash || (!hash && !location.hash)) { render(); scrollTo(0, 0); } else location.hash = hash;
+  }
+
+  /* ---------- buttons ---------- */
+  const sure = (el, text) => { if (el.dataset.sure) return true; el.dataset.sure = '1'; el.textContent = text; return false; };
+  const actions = {
+    present() {
+      const p = $('#place').value.trim();
+      if (save(() => { state.days[day()] = p; })) toast('Saved');
+      place = null; render();
+    },
+    undo(el) {
+      if (!sure(el, 'Tap again to remove')) return;
+      save(() => { delete state.days[day()]; }) && toast('Removed'); render();
+    },
+    chip(el) {
+      place = el.dataset.place;
+      if (day() in state.days) { save(() => { state.days[day()] = place; }) && toast('Saved'); place = null; }
+      render();
+    },
+    drop(el) {
+      if (!sure(el, 'Tap again to remove')) return;
+      save(() => { state.money.splice(Number(el.dataset.i), 1); }) && toast('Removed'); render();
+    },
+    calendar() { month = day().slice(0, 7); show('#calendar'); },
+    today() { picked = ''; show(''); },
+    pick(el) { picked = el.dataset.d === today() ? '' : el.dataset.d; show(''); },
+    month(el) {
+      const f = toDate(month || day().slice(0, 7));
+      month = iso(new Date(f.getFullYear(), f.getMonth() + Number(el.dataset.n), 1)).slice(0, 7); render();
+    },
+    copy() {
+      if (!save(() => { state.copied = today(); })) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
+      a.download = `wage-book-${today()}.json`; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      toast('Copy saved in Downloads'); render();
+    },
+    restore() {
+      const pick = document.createElement('input');
+      pick.type = 'file'; pick.accept = '.json,application/json';
+      pick.onchange = async () => {
+        let s = null;
+        try { s = JSON.parse(await pick.files[0].text()); } catch (e) { /* checked next */ }
+        if (!valid(s)) { toast('This file is not a copy from this app.', true); return; }
+        const say = x => `${days(Object.keys(x.days).length)} present, ${sar(total(x.money))} SAR`;
+        if (!confirm(`Replace the records on this phone?\n\nOn this phone: ${say(state)}\nIn the file: ${say(s)}`)) return;
+        save(() => { state = { v: 1, days: s.days, money: s.money, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '' }; }) && toast('Restored');
+        render();
+      };
+      pick.click();
+    }
+  };
+  view.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) actions[el.dataset.act](el); });
+  view.addEventListener('input', e => {
+    if (e.target.id === 'place') place = e.target.value;
+    if (e.target.id === 'amount') amount = e.target.value;
+  });
+  // Changing the place on a day already marked saves it. No redraw, so the next tap still lands.
+  view.addEventListener('change', e => {
+    const d = day();
+    if (e.target.id !== 'place' || !(d in state.days)) return;
+    const p = e.target.value.trim();
+    if (p !== state.days[d] && save(() => { state.days[d] = p; })) { place = null; toast('Place saved'); }
+  });
+  view.addEventListener('keydown', e => { if (e.target.id === 'place' && e.key === 'Enter') e.target.blur(); });
+  view.addEventListener('submit', e => {
+    e.preventDefault();
+    const a = Math.round(Number($('#amount').value) * 100) / 100;
+    if (!(a > 0)) { toast('Write the amount first.', true); $('#amount').focus(); return; }
+    if (save(() => { state.money.push({ d: day(), a }); })) { amount = ''; toast(sar(a) + ' SAR saved'); }
+    render();
+  });
+  window.addEventListener('hashchange', () => { place = null; render(); scrollTo(0, 0); });
+  // Left open overnight: come back to the new day.
+  let opened = today();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && today() !== opened) { opened = today(); picked = ''; month = ''; place = null; render(); }
+  });
+
+  render();
+  if (location.protocol.startsWith('http')) {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
 </body>
 </html>
