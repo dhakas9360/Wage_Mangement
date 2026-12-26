@@ -44,6 +44,12 @@ li:first-child { border-top: 0; }
 .sum span { display: block; color: var(--muted); font-size: .9rem; }
 .sum b { font-size: 1.5rem; }
 .sum small { color: var(--muted); font-weight: 400; font-size: .9rem; }
+.dates { padding: 0; overflow: hidden; }
+.dates ul { margin: 0; }
+.dates .cols, .dates li button { display: grid; grid-template-columns: 8.2rem minmax(0, 1fr); gap: 10px; width: 100%; padding: 12px 16px; text-align: left; }
+.dates .cols { color: var(--muted); font-size: .9rem; border-bottom: 1px solid var(--line); }
+.dates li button { min-height: 52px; border: 0; background: none; }
+.dates :focus-visible { outline-offset: -3px; }
 h2 { font-size: 1.05rem; margin: 0 0 8px; }
 .month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .month button { width: 56px; padding: 0; font-size: 1.5rem; }
@@ -138,6 +144,14 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   }
   const summary = m => { const s = sums(m); return `<div><span>Days present</span><b>${s.worked.length}</b></div><div><span>Money</span><b>${sar(total(s.money))}</b> <small>SAR</small></div>`; };
 
+  // Every date he was present in the month, newest first. Tapping one opens that day.
+  function dates(m) {
+    const worked = sums(m).worked.reverse();
+    if (!worked.length) return '';
+    return `<section class="box dates"><div class="cols"><b>Date</b><b>Place</b></div><ul>${worked.map(d =>
+      `<li><button data-act="pick" data-d="${d}"><b>${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</b><span>${esc(state.days[d]) || '–'}</span></button></li>`).join('')}</ul></section>`;
+  }
+
   function home() {
     const d = day(), on = d in state.days, all = places();
     const now = place !== null ? place : on ? state.days[d] : all[0] || '';
@@ -160,7 +174,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         ${paid.length ? `<ul>${paid.map(x => `<li><b>${sar(x.m.a)} SAR</b><button class="link" data-act="drop" data-i="${x.i}">Remove</button></li>`).join('')}</ul>` : ''}
       </section>
       <h2>${fmt(d, { month: 'long', year: 'numeric' })}</h2>
-      <button class="box sum" data-act="calendar" aria-label="Open the calendar">${summary(d.slice(0, 7))}</button>`;
+      <button class="box sum" data-act="calendar" aria-label="Open the calendar">${summary(d.slice(0, 7))}</button>${dates(d.slice(0, 7))}`;
   }
 
   function calendar() {
@@ -248,12 +262,15 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     if (e.target.id === 'place') place = e.target.value;
     if (e.target.id === 'amount') amount = e.target.value;
   });
-  // Changing the place on a day already marked saves it. No redraw, so the next tap still lands.
+  // Changing the place on a day already marked saves it. Only the list below is redrawn, so a tap on Save or Present still lands.
   view.addEventListener('change', e => {
     const d = day();
     if (e.target.id !== 'place' || !(d in state.days)) return;
     const p = e.target.value.trim();
-    if (p !== state.days[d] && save(() => { state.days[d] = p; })) { place = null; toast('Place saved'); }
+    if (p !== state.days[d] && save(() => { state.days[d] = p; })) {
+      place = null; toast('Place saved');
+      $('.dates').outerHTML = dates(d.slice(0, 7));
+    }
   });
   view.addEventListener('keydown', e => { if (e.target.id === 'place' && e.key === 'Enter') e.target.blur(); });
   view.addEventListener('submit', e => {

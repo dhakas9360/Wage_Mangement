@@ -9,6 +9,7 @@ Live at https://dhakas9360.github.io/Wage_Mangement/
 - **Present:** tap once. It is saved for today, with the place shown above it.
 - **Place:** filled in from last time. Type a new one, or tap a recent one.
 - **Money received:** write the amount and tap Save.
+- **Dates:** every date present this month is listed below the totals. Tap one to open that day.
 - **Calendar:** tap the icon, then tap a missed day to fill it in. Green days are present.
 
 ## Keep the records safe
