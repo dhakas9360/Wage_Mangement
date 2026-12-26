@@ -45,7 +45,11 @@ li:first-child { border-top: 0; }
 .sum span { display: block; color: var(--muted); font-size: .9rem; }
 .sum b { font-size: 1.5rem; }
 .sum small { color: var(--muted); font-weight: 400; font-size: .9rem; }
-.dates { padding: 0; overflow: hidden; }
+.dates .box { padding: 0; overflow: hidden; }
+.dates summary { padding: 14px 16px; cursor: pointer; }
+.dates summary small { display: block; color: var(--muted); font-size: .85rem; }
+.dates span small { display: block; color: var(--green); font-weight: 600; font-size: .85rem; }
+.dates details[open] summary { background: #e4ecf4; }
 .dates ul { margin: 0; }
 .dates .cols, .dates li button { display: grid; grid-template-columns: 5.9rem minmax(0, 1fr) 3.8rem; gap: 8px; font-size: .92rem; width: 100%; padding: 12px 16px; text-align: left; }
 .dates .cols { color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -170,12 +174,24 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
       save(() => { rest.forEach(x => { state.wages[x] = a; }); });
   }
 
-  // Every date he was present in the month, newest first. Tapping one opens that day.
-  function dates(m) {
-    const worked = sums(m).worked.reverse();
-    if (!worked.length) return '';
-    return `<section class="box dates"><div class="cols"><b>Date</b><b>Place</b><b class="r">Wage</b></div><ul>${worked.map(d =>
-      `<li><button data-act="pick" data-d="${d}"><b>${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</b><span>${esc(state.days[d]) || '–'}</span><span class="r">${state.wages[d] ? sar(state.wages[d]) : '–'}</span></button></li>`).join('')}</ul></section>`;
+  // Every saved date from every month, newest first, so nothing seems to vanish after a refresh or
+  // when a new month starts. The newest 3 months and the chosen one are open. Tapping a date opens it.
+  const toggled = {};       // months opened or closed by hand
+  function dates() {
+    const by = {};          // month -> { dates, worked, wages, money }
+    const paid = {};
+    const add = d => by[d.slice(0, 7)] || (by[d.slice(0, 7)] = { dates: new Set(), worked: 0, wages: 0, money: 0 });
+    Object.keys(state.days).forEach(d => { const m = add(d); m.dates.add(d); m.worked++; m.wages += state.wages[d] || 0; });
+    state.money.forEach(x => { const m = add(x.d); m.dates.add(x.d); m.money += x.a; paid[x.d] = (paid[x.d] || 0) + x.a; });
+    const row = d => `<li><button data-act="pick" data-d="${d}"><b>${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</b>
+      <span>${d in state.days ? esc(state.days[d]) || '–' : 'Not present'}${paid[d] ? `<small>Received ${sar(paid[d])}</small>` : ''}</span><span class="r">${state.wages[d] ? sar(state.wages[d]) : '–'}</span></button></li>`;
+    return `<section class="dates"><h2>All saved dates</h2>${Object.keys(by).sort().reverse().map((m, i) => {
+      const s = by[m], open = m in toggled ? toggled[m] : i < 3 || m === day().slice(0, 7);
+      // Rows are drawn only for open months, so many years of records stay fast.
+      return `<details class="box" data-m="${m}"${open ? ' open' : ''}><summary><b>${fmt(m, { month: 'long', year: 'numeric' })}</b>
+        <small>${days(s.worked)} · Wages ${sar(s.wages)} · Received ${sar(s.money)}</small></summary>
+        ${open ? `<div class="cols"><b>Date</b><b>Place</b><b class="r">Wage</b></div><ul>${[...s.dates].sort().reverse().map(row).join('')}</ul>` : ''}</details>`;
+    }).join('') || '<p class="muted">Nothing saved yet. Tap Present to save the first day.</p>'}</section>`;
   }
 
   function home() {
@@ -203,7 +219,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         ${paid.length ? `<ul>${paid.map(x => `<li><b>${sar(x.m.a)} SAR</b><button class="link" data-act="drop" data-i="${x.i}">Remove</button></li>`).join('')}</ul>` : ''}
       </section>
       <h2>${fmt(d, { month: 'long', year: 'numeric' })}</h2>
-      <button class="box sum" data-act="calendar" aria-label="Open the calendar">${summary(d.slice(0, 7))}</button>${dates(d.slice(0, 7))}`;
+      <button class="box sum" data-act="calendar" aria-label="Open the calendar">${summary(d.slice(0, 7))}</button>${dates()}`;
   }
 
   function calendar() {
@@ -309,7 +325,15 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
       wage = null; toast('Wage saved'); fillOthers(d, a);
     }
     $('.sum').innerHTML = summary(d.slice(0, 7));
-    $('.dates').outerHTML = dates(d.slice(0, 7));
+    $('.dates').outerHTML = dates();
+  });
+  view.addEventListener('click', e => {
+    const box = e.target.closest('summary') && e.target.closest('details');
+    if (!box) return;
+    e.preventDefault();
+    toggled[box.dataset.m] = !box.open;
+    $('.dates').outerHTML = dates();
+    $(`.dates [data-m="${box.dataset.m}"] summary`).focus();
   });
   view.addEventListener('keydown', e => { if ((e.target.id === 'place' || e.target.id === 'wage') && e.key === 'Enter') e.target.blur(); });
   view.addEventListener('submit', e => {
