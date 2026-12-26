@@ -59,6 +59,15 @@ li:first-child { border-top: 0; }
 .dates li button { min-height: 52px; border: 0; background: none; }
 .dates :focus-visible { outline-offset: -3px; }
 h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.cloud { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; font-size: .92rem; color: var(--muted); }
+.cloud.ask { background: var(--amber); color: var(--ink); border-radius: 10px; padding: 10px 12px; }
+.cloud.ok { color: var(--green); font-weight: 600; }
+.cloud.bad { color: var(--red); font-weight: 600; }
+.cloud .plain { flex: none; }
+#login .big { width: 100%; min-height: 60px; margin-top: 18px; border: 0; border-radius: 10px; background: var(--blue); color: #fff; font-weight: 700; }
+#login .big:disabled { opacity: .6; }
+.error { color: var(--red); font-weight: 600; margin: 12px 0 0; }
+.error:empty { display: none; }
 .month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .month button { width: 56px; padding: 0; font-size: 1.5rem; }
 .month button:disabled { opacity: .3; }
@@ -88,6 +97,12 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
    * Saved data: { v: 1, days: { 'YYYY-MM-DD': place }, wages: { 'YYYY-MM-DD': amount }, money: [{ d: 'YYYY-MM-DD', a: amount }], copied: date }
    * A date in `days` means he was present. The first version of this app (many workers) used the
    * key 'wage-book'. That data is left alone.
+   *
+   * The phone is always saved first, so the app works without internet. After signing in, each changed
+   * day is also copied to Firestore: users/{uid}/months/{YYYY-MM} = { days: { DD: record } }, where
+   * record = { p: place or null when not present, w: wage or null, m: [amounts], t: time changed }.
+   * sync = { uid, email, t: { date: time changed }, dirty: { date: 1 when not online yet } }.
+   * If two phones change the same day, the later change is kept.
    */
   const KEY = 'my-days';
   const $ = s => document.querySelector(s);
@@ -106,26 +121,45 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   function valid(s) {
     const date = d => /^\d{4}-\d\d-\d\d$/.test(d);
     try {
-      return s.v === 1 && !Array.isArray(s.days) && Array.isArray(s.money) &&
+      return s.v === 1 && (s.sync === undefined || (s.sync && typeof s.sync === 'object')) && !Array.isArray(s.days) && Array.isArray(s.money) &&
         Object.keys(s.days).every(d => date(d) && typeof s.days[d] === 'string') &&
         (s.wages === undefined || Object.keys(s.wages).every(d => date(d) && typeof s.wages[d] === 'number' && s.wages[d] > 0)) &&
         s.money.every(m => date(m.d) && typeof m.a === 'number' && isFinite(m.a) && m.a > 0);
     } catch (e) { return false; }
   }
+  const noSync = () => ({ uid: '', email: '', t: {}, dirty: {} });
+  // date -> its record as text, to see which days a change touched.
+  function records(s) {
+    const r = {};
+    const at = d => r[d] || (r[d] = { p: null, w: null, m: [] });
+    Object.keys(s.days).forEach(d => { at(d).p = s.days[d]; if (s.wages[d]) at(d).w = s.wages[d]; });
+    s.money.forEach(x => at(x.d).m.push(x.a));
+    return r;
+  }
+  function stamp(before) {
+    if (!state.sync.uid) return;
+    const a = records(JSON.parse(before)), b = records(state);
+    for (const d of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (JSON.stringify(a[d]) === JSON.stringify(b[d])) continue;
+      state.sync.t[d] = Math.max(Date.now(), (state.sync.t[d] || 0) + 1);
+      state.sync.dirty[d] = 1;
+    }
+  }
   function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      try { const s = JSON.parse(raw); if (valid(s)) return Object.assign(s, { wages: s.wages || {} }); } catch (e) { /* reported below */ }
+      try { const s = JSON.parse(raw); if (valid(s)) return Object.assign(s, { wages: s.wages || {}, sync: Object.assign(noSync(), s.sync) }); } catch (e) { /* reported below */ }
       localStorage.setItem(KEY + '-damaged', raw);
       setTimeout(() => toast('Saved records could not be read. Restore your last copy.', true));
     }
-    return { v: 1, days: {}, wages: {}, money: [], copied: '' };
+    return { v: 1, days: {}, wages: {}, money: [], copied: '', sync: noSync() };
   }
   let state = load();
   function save(change) {
     const before = JSON.stringify(state);
     change();
-    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+    stamp(before);
+    try { localStorage.setItem(KEY, JSON.stringify(state)); syncSoon(); return true; }
     catch (e) { state = JSON.parse(before); toast('Not saved: the phone has no space left.', true); return false; }
   }
   window.addEventListener('storage', e => { if (e.key === KEY) { state = load(); render(); } });
@@ -204,6 +238,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
       <header><h1>${picked ? fmt(d, { weekday: 'long' }) : 'Today'}<small>${fmt(d, picked ? { day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' })}</small></h1>
         <button class="plain icon" data-act="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Calendar</button></header>
       ${picked ? '<div class="past"><span>This is a past day.</span><button class="plain" data-act="today">Go to today</button></div>' : ''}
+      <div id="cloud">${cloudLine()}</div>
       <section class="box">
         <label for="place">Place</label>
         <input id="place" value="${esc(now)}" placeholder="Where did you work?" autocomplete="off" enterkeyhint="done" maxlength="80">
@@ -241,11 +276,23 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         <p class="muted">Green = present. Tap a day to fill or change it.</p></section>
       <section class="box sum">${summary(m)}</section>
       ${s.worked.length ? `<section class="box"><h2>Places</h2><ul>${Object.keys(by).sort((a, b) => by[b] - by[a]).map(p => `<li><span>${esc(p)}</span><b>${days(by[p])}</b></li>`).join('')}</ul></section>` : ''}
+      <section class="box"><h2>Online</h2>${state.sync.uid ? `<div id="cloud">${cloudLine()}</div><p class="muted">Signed in as ${esc(state.sync.email)}. <button class="link" data-act="signout">Sign out</button></p>`
+        : `<div id="cloud">${cloudLine()}</div>`}</section>
       <section class="box"><h2>Safe copy</h2><div class="foot"><button class="plain" data-act="copy">Save a copy</button><button class="plain" data-act="restore">Restore</button></div>
-        <p class="muted">Records are only on this phone. ${state.copied ? 'Last copy: ' + fmt(state.copied, { day: 'numeric', month: 'long' }) + '.' : 'No copy saved yet.'}</p></section>`;
+        <p class="muted">${state.copied ? 'Last copy: ' + fmt(state.copied, { day: 'numeric', month: 'long' }) + '.' : 'No copy saved yet.'}</p></section>`;
   }
-  const inCalendar = () => location.hash === '#calendar';
-  function render() { if (inCalendar()) calendar(); else home(); }
+  function login() {
+    view.innerHTML = `
+      <header><h1>Save online<small>Sign in once on this phone</small></h1><button class="plain" data-act="today">Back</button></header>
+      <form class="box" id="login" novalidate>
+        <label for="email">Email</label><input id="email" type="email" autocomplete="username" autocapitalize="none" value="${esc(state.sync.email)}">
+        <label for="password" class="gap">Password</label><input id="password" type="password" autocomplete="current-password">
+        <p class="error" role="alert"></p>
+        <button class="big">Sign in</button>
+      </form>`;
+  }
+  const at = name => location.hash === '#' + name;
+  function render() { if (at('calendar')) calendar(); else if (at('signin')) login(); else home(); }
   function show(hash) {
     place = null; wage = null; amount = '';
     if (location.hash === hash || (!hash && !location.hash)) { render(); scrollTo(0, 0); } else location.hash = hash;
@@ -283,7 +330,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     copy() {
       if (!save(() => { state.copied = today(); })) return;
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(Object.assign({}, state, { sync: undefined }))], { type: 'application/json' }));
       a.download = `wage-book-${today()}.json`; document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       toast('Copy saved in Downloads'); render();
@@ -296,12 +343,14 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
         try { s = JSON.parse(await pick.files[0].text()); } catch (e) { /* checked next */ }
         if (!valid(s)) { toast('This file is not a copy from this app.', true); return; }
         const say = x => `${days(Object.keys(x.days).length)} present, ${sar(total(x.money))} SAR`;
-        if (!confirm(`Replace the records on this phone?\n\nOn this phone: ${say(state)}\nIn the file: ${say(s)}`)) return;
-        save(() => { state = { v: 1, days: s.days, wages: s.wages || {}, money: s.money, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '' }; }) && toast('Restored');
+        if (!confirm(`Replace the records on this phone?\n\nOn this phone: ${say(state)}\nIn the file: ${say(s)}${state.sync.uid ? '\n\nThe online records change too.' : ''}`)) return;
+        save(() => { state = { v: 1, days: s.days, wages: s.wages || {}, money: s.money, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '', sync: state.sync }; }) && toast('Restored');
         render();
       };
       pick.click();
-    }
+    },
+    signin() { show('#signin'); },
+    signout(el) { signOut(el); }
   };
   view.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) actions[el.dataset.act](el); });
   view.addEventListener('input', e => {
@@ -338,6 +387,7 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
   view.addEventListener('keydown', e => { if ((e.target.id === 'place' || e.target.id === 'wage') && e.key === 'Enter') e.target.blur(); });
   view.addEventListener('submit', e => {
     e.preventDefault();
+    if (e.target.id === 'login') { signIn(); return; }
     const a = Math.round(Number($('#amount').value) * 100) / 100;
     if (!(a > 0)) { toast('Write the amount first.', true); $('#amount').focus(); return; }
     if (save(() => { state.money.push({ d: day(), a }); })) { amount = ''; toast(sar(a) + ' SAR saved'); }
@@ -350,7 +400,178 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
     if (!document.hidden && today() !== opened) { opened = today(); picked = ''; month = ''; place = null; wage = null; render(); }
   });
 
+  /* ---------- online copy ---------- */
+  const FIREBASE = 'https://www.gstatic.com/firebasejs/13.5.1/';
+  // Not a secret: it only names the project. The rules in firestore.rules protect the records.
+  const CONFIG = {
+    apiKey: 'AIzaSyCGsGxa4JzOa_YYGOu01sWTejRqy7vyeHk', authDomain: 'wage-book-a8195.firebaseapp.com',
+    projectId: 'wage-book-a8195', appId: '1:869608145984:web:eb28099f579b1756254ba5'
+  };
+  function cloudLine() {
+    const ask = (text, label) => `<p class="cloud ask"><span>${text}</span><button class="plain" data-act="signin">${label}</button></p>`;
+    if (!state.sync.uid) return ask('Records are only on this phone.', 'Save online');
+    if (cloud === 'signin') return ask('Sign in again to save online.', 'Sign in');
+    if (cloud === 'bad') return '<p class="cloud bad">Online saving is not working. Records are safe on this phone.</p>';
+    if (cloud === 'busy') return '<p class="cloud">Saving online…</p>';
+    if (cloud === 'ok' && !Object.keys(state.sync.dirty).length) return '<p class="cloud ok">✓ Saved online</p>';
+    return '<p class="cloud">Saved on this phone. It goes online when there is internet.</p>';
+  }
+  function setCloud(c) { cloud = c; if ($('#cloud')) $('#cloud').innerHTML = cloudLine(); }
+  // Shows records that came from online without disturbing what he is typing.
+  function refresh() {
+    if (at('signin')) return;
+    const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+    if (at('calendar') || !typing) { render(); return; }
+    $('.sum').innerHTML = summary(day().slice(0, 7));
+    $('.dates').outerHTML = dates();
+  }
+
+  let connecting = null;
+  function connect() {
+    if (!connecting) connecting = (async () => {
+      const [app, a, f] = await Promise.all(['app', 'auth', 'firestore-lite'].map(x => import(`${FIREBASE}firebase-${x}.js`)));
+      const fb = app.initializeApp(CONFIG);
+      const auth = a.initializeAuth(fb, { persistence: [a.indexedDBLocalPersistence, a.browserLocalPersistence] });
+      await auth.authStateReady();
+      return { a, f, auth, db: f.getFirestore(fb) };
+    })().catch(e => { connecting = null; throw e; });
+    return connecting;
+  }
+  const monthsOf = (c, uid) => c.f.collection(c.db, 'users', uid, 'months');
+  async function pull(c, uid) {
+    const found = {};
+    (await c.f.getDocs(monthsOf(c, uid))).forEach(m => {
+      const list = m.data().days || {};
+      Object.keys(list).forEach(dd => { found[m.id + '-' + dd] = list[dd]; });
+    });
+    return found;
+  }
+  const goodRecord = (d, r) => /^\d{4}-\d\d-\d\d$/.test(d) && r && typeof r.t === 'number' && (r.p === null || typeof r.p === 'string') &&
+    (r.w === null || (typeof r.w === 'number' && r.w > 0)) && Array.isArray(r.m) && r.m.every(a => typeof a === 'number' && a > 0);
+  // Takes over every online day that is newer than the one on this phone.
+  function take(found) {
+    const newer = Object.keys(found).filter(d => goodRecord(d, found[d]) && found[d].t > (state.sync.t[d] || 0));
+    if (!newer.length) return;
+    const changed = new Set(newer);
+    state.money = state.money.filter(x => !changed.has(x.d));
+    newer.forEach(d => {
+      const r = found[d];
+      delete state.days[d]; delete state.wages[d]; delete state.sync.dirty[d];
+      if (r.p !== null) { state.days[d] = r.p; if (r.w) state.wages[d] = r.w; }
+      r.m.forEach(a => state.money.push({ d, a }));
+      state.sync.t[d] = r.t;
+    });
+    localStorage.setItem(KEY, JSON.stringify(state));
+    refresh();
+  }
+  async function push(c, uid) {
+    const months = [...new Set(Object.keys(state.sync.dirty).map(d => d.slice(0, 7)))];
+    for (const m of months) {
+      const ref = c.f.doc(monthsOf(c, uid), m);
+      const done = await c.f.runTransaction(c.db, async t => {
+        const old = await t.get(ref), online = old.exists() && old.data().days || {};
+        const all = records(state), send = {}, sent = {}, newer = {};
+        Object.keys(state.sync.dirty).filter(d => d.startsWith(m)).forEach(d => {
+          const dd = d.slice(8), time = state.sync.t[d];
+          if (online[dd] && online[dd].t > time) { newer[d] = online[dd]; return; }
+          send[dd] = Object.assign({ p: null, w: null, m: [] }, all[d], { t: time });
+          sent[d] = time;
+        });
+        if (Object.keys(send).length) t.set(ref, { days: send }, { merge: true });
+        return { sent, newer };
+      });
+      if (state.sync.uid !== uid) return;
+      // Changed again while it was being sent: keep it marked for the next round.
+      Object.keys(done.sent).forEach(d => { if (state.sync.t[d] === done.sent[d]) delete state.sync.dirty[d]; });
+      localStorage.setItem(KEY, JSON.stringify(state));
+      take(done.newer);
+    }
+  }
+
+  let cloud = 'wait', syncing = false, again = false, soon = 0, pulled = 0;
+  function syncSoon() { if (state.sync.uid) { clearTimeout(soon); soon = setTimeout(sync, 600); } }
+  const limit = (work, ms) => Promise.race([work, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  async function sync(all) {
+    const uid = state.sync.uid;
+    if (!uid) return;
+    if (!navigator.onLine) { setCloud('wait'); return; }
+    if (syncing) { again = true; return; }
+    syncing = true;
+    let result = 'ok';
+    if (Object.keys(state.sync.dirty).length) setCloud('busy');
+    try {
+      const c = await limit(connect(), 25000);
+      if (!c.auth.currentUser || c.auth.currentUser.uid !== uid) result = 'signin';
+      else {
+        if (all === true || Date.now() - pulled > 60000) {
+          const found = await limit(pull(c, uid), 25000);
+          if (state.sync.uid === uid) { take(found); pulled = Date.now(); }
+        }
+        if (state.sync.uid === uid) await limit(push(c, uid), 25000);
+      }
+    } catch (e) {
+      const code = String(e && e.code);
+      result = /permission-denied/.test(code) ? 'bad' : /unauthenticated|user-token-expired|user-disabled/.test(code) ? 'signin' : 'wait';
+      console.warn('Online saving:', code, e && e.message);
+    }
+    syncing = false;
+    setCloud(result);
+    if (again) { again = false; if (result === 'ok') syncSoon(); }
+  }
+
+  async function signIn() {
+    const email = $('#email').value.trim(), password = $('#password').value, button = $('#login .big'), error = $('#login .error');
+    const fail = text => { if (!at('signin')) return; error.textContent = text; button.disabled = false; button.textContent = 'Sign in'; };
+    error.textContent = '';
+    if (!email || !password) { fail('Write the email and password.'); return; }
+    button.disabled = true; button.textContent = 'Please wait…';
+    let c = null;
+    try {
+      c = await limit(connect(), 25000);
+      const uid = (await limit(c.a.signInWithEmailAndPassword(c.auth, email, password), 25000)).user.uid;
+      const found = await limit(pull(c, uid), 25000);
+      if (state.sync.uid !== uid) join(uid, email, found);
+      else { state.sync.email = email; localStorage.setItem(KEY, JSON.stringify(state)); take(found); }
+      pulled = Date.now(); cloud = 'busy';
+      show(''); toast('Signed in'); sync();
+    } catch (e) {
+      const code = String(e && e.code);
+      console.warn('Sign in:', code, e && e.message);
+      if (/permission-denied/.test(code) && c) c.a.signOut(c.auth).catch(() => {});
+      fail(/invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(code) ? 'The email or password is not right.'
+        : /too-many-requests/.test(code) ? 'Too many tries. Wait a few minutes and try again.'
+        : /permission-denied/.test(code) ? 'This account may not open these records. Check the rules in Firebase.'
+        : 'Could not connect. Check the internet and try again.');
+    }
+  }
+  // First sign-in on this phone: records already here are only added if he agrees.
+  function join(uid, email, found) {
+    const here = records(state), list = Object.keys(here), sync = Object.assign(noSync(), { uid, email });
+    if (list.length) {
+      localStorage.setItem(KEY + '-before-online', JSON.stringify(state));
+      if (confirm(`This phone already has ${days(list.length)} saved.\n\nOK = add them to the online records.\nCancel = leave them out.`))
+        list.filter(d => !found[d]).forEach(d => { sync.t[d] = Date.now(); sync.dirty[d] = 1; });
+      else { state.days = {}; state.wages = {}; state.money = []; }
+    }
+    state.sync = sync;
+    localStorage.setItem(KEY, JSON.stringify(state));
+    take(found);
+  }
+  function signOut(el) {
+    const waiting = Object.keys(state.sync.dirty).length;
+    if (!sure(el, waiting ? `${days(waiting)} not online yet. Tap again to sign out` : 'Tap again to sign out')) return;
+    state.sync = noSync();
+    localStorage.setItem(KEY, JSON.stringify(state));
+    connect().then(c => c.a.signOut(c.auth)).catch(() => {});
+    render(); toast('Signed out. Records stay on this phone.');
+  }
+  window.addEventListener('online', () => sync(true));
+  window.addEventListener('offline', () => setCloud('wait'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  setInterval(() => { if (!document.hidden && Object.keys(state.sync.dirty).length && cloud === 'wait') sync(); }, 60000);
+
   render();
+  sync(true);
   if (location.protocol.startsWith('http')) {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

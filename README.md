@@ -1,6 +1,6 @@
 # Wage Book
 
-A one-person app to record attendance, place and money. No login and no server.
+A one-person app to record attendance, place and money. Records are saved on the phone and, after signing in once, also online in Firebase.
 
 Live at https://dhakas9360.github.io/Wage_Mangement/
 
@@ -15,10 +15,20 @@ Live at https://dhakas9360.github.io/Wage_Mangement/
 
 ## Keep the records safe
 
-Records are only on the phone. In the calendar screen, tap **Save a copy** every week and send the file to someone in the family. **Restore** loads it on a new phone.
+Tap **Save online** and sign in once with the account made in the Firebase console. Every change is then saved on the phone first and copied online when there is internet. The line at the top says **Saved online** when nothing is waiting. After losing the phone, sign in on the new one and the records come back.
 
-On an iPhone, add the app to the Home Screen first and always open it from there.
+If two phones change the same day, the later change is kept.
+
+**Save a copy** in the calendar screen still makes a file as an extra backup, and **Restore** loads it.
+
+## Firebase setup
+
+1. Free Spark plan, Firestore (Standard edition, production mode), and Email\/Password sign-in with one user.
+2. Paste `firestore.rules` into Firestore > Rules, with that user's UID in place of `USER_UID`, and publish.
+3. In Authentication > Settings > User actions, turn off **Enable create (sign-up)**.
+
+The settings in `index.html` (`CONFIG`) only name the project and are meant to be public. The rules protect the records. Never put the password in this repository.
 
 ## Files
 
-The whole app is `index.html`. `sw.js` lets it open without internet. The earlier version for managing many workers is in the git history (commit `ede590b`).
+The whole app is `index.html`. `firestore.rules` decides who may open the online records. `sw.js` lets it open without internet. The earlier version for managing many workers is in the git history (commit `ede590b`).
