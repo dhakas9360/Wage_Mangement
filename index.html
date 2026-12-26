@@ -17,6 +17,7 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid #f0b323; outline-offset: 2px; }
 h1 { font-size: 1.5rem; line-height: 1.2; margin: 0; }
+html[lang="hi"] h1 { line-height: 1.4; }
 h1 small { display: block; font-size: 1rem; font-weight: 400; color: var(--muted); }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; margin-bottom: 14px; }
 .box { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
@@ -160,6 +161,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
    * record = { p: place or null when not present, w: wage or null, m: [amounts], t: time changed }.
    * sync = { uid, email, t: { date: time changed }, dirty: { date: 1 when not online yet } }.
    * If two phones change the same day, the later change is kept.
+   * After signing out sync.was is the last uid, so the next person on this phone never gets those records.
    *
    * Money lent: loans: { id: { n: person, a: amount, i: interest %, u: 'm' or 'y' (% a month or a year),
    * g: date given, e: return date, r: money already returned, p: interest already given } }. The time
@@ -169,17 +171,70 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
    */
   const LOAN = 'lending-';  // 7 letters and a dash, cut in the same place as 'YYYY-MM-'
   const KEY = 'my-days';
+  // Hindi words. The English text is the key, so a missing line shows in English.
+  const HI = {
+    '{0} day': '{0} दिन', '{0} days': '{0} दिन', '{0} month': '{0} महीना', '{0} months': '{0} महीने', '{0} year': '{0} साल', '{0} years': '{0} साल',
+    'days': 'दिन', 'months': 'महीने', 'years': 'साल', 'SAR': 'रियाल', '{0} SAR': '{0} रियाल',
+    'Sun': 'रवि', 'Mon': 'सोम', 'Tue': 'मंगल', 'Wed': 'बुध', 'Thu': 'गुरु', 'Fri': 'शुक्र', 'Sat': 'शनि',
+    // sign in and the two choices
+    'Sign in once on this phone': 'इस फ़ोन पर एक बार साइन इन करें', 'Email': 'ईमेल', 'Password': 'पासवर्ड', 'Sign in': 'साइन इन करें', 'Back': 'वापस', '‹ Back': '‹ वापस',
+    'The records on this phone are safe. Sign in to see them.': 'इस फ़ोन का हिसाब सुरक्षित है। देखने के लिए साइन इन करें।',
+    'Write the email and password.': 'ईमेल और पासवर्ड लिखें।', 'Please wait…': 'रुकिए…', 'Signed in': 'साइन इन हो गया', 'Signed out': 'साइन आउट हो गया',
+    'The email or password is not right.': 'ईमेल या पासवर्ड सही नहीं है।', 'Too many tries. Wait a few minutes and try again.': 'बहुत बार कोशिश हुई। कुछ मिनट रुककर फिर कोशिश करें।',
+    'This account may not open these records. Check the rules in Firebase.': 'यह खाता यह हिसाब नहीं खोल सकता। Firebase के नियम जाँचें।',
+    'Could not connect. Check the internet and try again.': 'कनेक्ट नहीं हुआ। इंटरनेट देखकर फिर कोशिश करें।',
+    'Labor': 'मज़दूरी', 'Attendance, place and wages': 'हाज़िरी, जगह और दिहाड़ी', 'Interest': 'ब्याज', 'Money given to people': 'लोगों को दिया हुआ पैसा',
+    'Signed in as {0}.': 'साइन इन: {0}', 'Sign out': 'साइन आउट', 'Tap again to sign out': 'साइन आउट के लिए फिर दबाएँ',
+    '{0} not online yet. Tap again to sign out': '{0} अभी ऑनलाइन नहीं हुए। साइन आउट के लिए फिर दबाएँ',
+    // online saving
+    'Sign in again to save online.': 'ऑनलाइन सेव करने के लिए फिर साइन इन करें।', 'Online saving is not working. Records are safe on this phone.': 'ऑनलाइन सेव नहीं हो रहा। हिसाब इस फ़ोन में सुरक्षित है।',
+    'Saving online…': 'ऑनलाइन सेव हो रहा है…', '✓ Saved online': '✓ ऑनलाइन सेव हो गया', 'Saved on this phone. It goes online when there is internet.': 'इस फ़ोन में सेव है। इंटरनेट आने पर ऑनलाइन होगा।',
+    '{0} in Interest': 'ब्याज में {0}', '{0} and {1}': '{0} और {1}',
+    'This phone has {0} not saved online yet.\n\nOK = add them to the online records.\nCancel = leave them out.': 'इस फ़ोन में {0} अभी ऑनलाइन सेव नहीं है।\n\nOK = ऑनलाइन हिसाब में जोड़ें।\nCancel = न जोड़ें।',
+    'Saved records could not be read. Restore your last copy.': 'सेव किया हिसाब पढ़ा नहीं गया। अपनी पिछली कॉपी वापस लाएँ।', 'Not saved: the phone has no space left.': 'सेव नहीं हुआ: फ़ोन में जगह नहीं है।',
+    // labor
+    'Today': 'आज', 'Calendar': 'कैलेंडर', 'Open the calendar': 'कैलेंडर खोलें', 'This is a past day.': 'यह पुराना दिन है।', 'Go to today': 'आज पर जाएँ', 'Place': 'जगह', 'Where did you work?': 'कहाँ काम किया?',
+    'Daily wage (SAR)': 'दिहाड़ी (रियाल)', 'For example 150': 'जैसे 150', 'Present': 'हाज़िर', '✓ Present': '✓ हाज़िर', 'Saved': 'सेव हो गया', 'Save': 'सेव करें', 'Remove': 'हटाएँ', 'Removed': 'हटा दिया', 'Tap again to remove': 'हटाने के लिए फिर दबाएँ',
+    'Money received (SAR)': 'मिला हुआ पैसा (रियाल)', 'Days present': 'हाज़िरी के दिन', 'Wages': 'कुल दिहाड़ी', 'Money received': 'मिला हुआ पैसा',
+    'All saved dates': 'सभी सेव तारीखें', 'Date': 'तारीख', 'Wage': 'दिहाड़ी', 'Not present': 'हाज़िर नहीं', 'Received {0}': 'मिला {0}', 'Wages {0}': 'दिहाड़ी {0}',
+    'Nothing saved yet. Tap Present to save the first day.': 'अभी कुछ सेव नहीं है। पहला दिन सेव करने के लिए हाज़िर दबाएँ।',
+    'Use {0} SAR for the other {1} already marked too?': 'पहले से लगे बाकी {1} के लिए भी {0} रियाल लगाएँ?',
+    'Check the daily wage.': 'दिहाड़ी जाँचें।', 'Write the amount first.': 'पहले रकम लिखें।', '{0} SAR saved': '{0} रियाल सेव हुए', 'Place saved': 'जगह सेव हो गई', 'Wage saved': 'दिहाड़ी सेव हो गई',
+    'present': 'हाज़िर', 'Previous month': 'पिछला महीना', 'Next month': 'अगला महीना', 'Green = present. Tap a day to fill or change it.': 'हरा = हाज़िर। भरने या बदलने के लिए दिन दबाएँ।', 'Places': 'जगहें', 'No place written': 'जगह नहीं लिखी',
+    'Safe copy': 'सुरक्षित कॉपी', 'Save a copy': 'कॉपी सेव करें', 'Restore': 'कॉपी वापस लाएँ', 'Restored': 'हिसाब वापस आ गया', 'Last copy: {0}.': 'पिछली कॉपी: {0}।', 'No copy saved yet.': 'अभी कोई कॉपी सेव नहीं है।',
+    'It has the labor and interest records.': 'इसमें मज़दूरी और ब्याज दोनों का हिसाब है।', 'Copy saved in Downloads': 'कॉपी Downloads में सेव हो गई', 'This file is not a copy from this app.': 'यह फ़ाइल इस ऐप की कॉपी नहीं है।',
+    '{0} present, {1} SAR, {2} in Interest': '{0} हाज़िर, {1} रियाल, ब्याज में {2}', 'Replace the records on this phone?\n\nOn this phone: {0}\nIn the file: {1}': 'इस फ़ोन का हिसाब बदलें?\n\nइस फ़ोन में: {0}\nफ़ाइल में: {1}', 'The online records change too.': 'ऑनलाइन हिसाब भी बदल जाएगा।',
+    // interest
+    '+ Add': '+ जोड़ें', 'New person': 'नया व्यक्ति', 'Change this person': 'यह हिसाब बदलें', 'Person': 'व्यक्ति', 'Name': 'नाम', 'Money given': 'दिया हुआ पैसा', 'Time': 'समय', 'Date given': 'देने की तारीख', 'Return date': 'वापसी की तारीख',
+    'Interest is counted': 'ब्याज का हिसाब', 'Time is in': 'समय किसमें है', '% a month': '% हर महीना', '% a year': '% हर साल', '{0}% a month': '{0}% हर महीना', '{0}% a year': '{0}% हर साल',
+    'Interest already given': 'ब्याज जो मिल चुका', 'Money already returned': 'पैसा जो वापस मिल चुका', 'Cancel': 'रद्द करें', 'The total shows here when everything is filled in.': 'सब भरने पर कुल रकम यहाँ दिखेगी।',
+    'Expected interest': 'कुल ब्याज बनेगा', 'Interest given': 'ब्याज मिला', 'Money returned': 'पैसा वापस मिला', 'Left to get': 'बाकी लेना है', '✓ All returned': '✓ पूरा मिल गया',
+    'for {0}, till {1}': '{0} का, {1} तक', 'Interest is given {0}.': 'ब्याज {0} मिल चुका है।', '(for {0})': '({0} का)', '− {0} interest given': '− {0} ब्याज मिला', '− {0} money returned': '− {0} पैसा वापस', '{0} left': '{0} बाकी',
+    'Nothing saved yet.': 'अभी कुछ सेव नहीं है।', 'Tap Add to save the first person.': 'पहला व्यक्ति सेव करने के लिए जोड़ें दबाएँ।', 'Money given to everyone': 'सबको दिया हुआ पैसा', '{0} person': '{0} व्यक्ति', '{0} people': '{0} लोग',
+    '+ {0} interest =': '+ {0} ब्याज =', 'Came back': 'वापस मिला', 'Edit': 'बदलें', 'Edit {0}': '{0} का हिसाब बदलें', 'Remove {0}': '{0} का हिसाब हटाएँ',
+    'Write the name of the person.': 'व्यक्ति का नाम लिखें।', 'Write the money given.': 'दिया हुआ पैसा लिखें।', 'Write the interest. Write 0 if there is none.': 'ब्याज लिखें। ब्याज नहीं है तो 0 लिखें।', 'Interest is in %, for example 2.': 'ब्याज % में लिखें, जैसे 2।',
+    'Choose the date given.': 'देने की तारीख चुनें।', 'Write the time, or choose the return date.': 'समय लिखें, या वापसी की तारीख चुनें।', 'The return date is before the date given.': 'वापसी की तारीख देने की तारीख से पहले है।',
+    'Check the interest already given.': 'मिल चुका ब्याज जाँचें।', 'Check the money already returned.': 'वापस मिल चुका पैसा जाँचें।',
+    'Interest given is more than the expected interest of {0}. If you gave more time, make the time longer.': 'मिला हुआ ब्याज कुल ब्याज {0} से ज़्यादा है। ज़्यादा समय दिया है तो समय बढ़ाएँ।', 'That is more than what is left. The total is {0}.': 'यह बाकी रकम से ज़्यादा है। कुल {0} है।',
+    'No': 'नहीं', 'Change {0}?': '{0} का हिसाब बदलें?', 'You can edit the details and then tap Save.': 'जानकारी बदलकर सेव करें दबाएँ।', 'Yes, change': 'हाँ, बदलें', 'Remove {0}?': '{0} का हिसाब हटाएँ?', 'Yes, remove': 'हाँ, हटाएँ',
+    'Money given {0}, left to get {1}. This record will be deleted and cannot be brought back.': 'दिया {0}, बाकी {1}। यह हिसाब मिट जाएगा और वापस नहीं आएगा।'
+  };
+  let lang = localStorage.getItem(KEY + '-lang') === 'hi' ? 'hi' : 'en';
+  // The text in the chosen language, with {0}, {1} filled in.
+  const T = (text, ...fill) => (lang === 'hi' && HI[text] || text).replace(/\{(\d)\}/g, (m, i) => i in fill ? fill[i] : m);
+  const langButton = () => `<button class="plain" data-act="lang" lang="${lang === 'hi' ? 'en' : 'hi'}">${lang === 'hi' ? 'English' : 'हिन्दी'}</button>`;
+
   const $ = s => document.querySelector(s);
   const view = $('#view');
   const pad = n => String(n).padStart(2, '0');
   const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const today = () => iso(new Date());
   const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); };
-  const fmt = (s, o) => toDate(s).toLocaleDateString('en-GB', o);
+  const fmt = (s, o) => toDate(s).toLocaleDateString(lang === 'hi' ? 'hi-IN-u-nu-latn' : 'en-GB', o).replace(/॰/g, '');
   const sar = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const total = list => Math.round(list.reduce((t, m) => t + m.a, 0) * 100) / 100;
-  const days = n => n + (n === 1 ? ' day' : ' days');
+  const days = n => T(n === 1 ? '{0} day' : '{0} days', n);
   const round = n => Math.round(n * 100) / 100;
 
   /* ---------- saving ---------- */
@@ -199,6 +254,8 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     } catch (e) { return false; }
   }
   const noSync = () => ({ uid: '', email: '', t: {}, dirty: {} });
+  const empty = () => ({ v: 1, days: {}, wages: {}, money: [], loans: {}, copied: '', sync: noSync() });
+  const complete = s => Object.assign(s, { wages: s.wages || {}, loans: s.loans || {}, sync: Object.assign(noSync(), s.sync) });
   // date (or LOAN + id) -> its record, to see what a change touched.
   function records(s) {
     const r = {};
@@ -220,11 +277,11 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
   function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      try { const s = JSON.parse(raw); if (valid(s)) return Object.assign(s, { wages: s.wages || {}, loans: s.loans || {}, sync: Object.assign(noSync(), s.sync) }); } catch (e) { /* reported below */ }
+      try { const s = JSON.parse(raw); if (valid(s)) return complete(s); } catch (e) { /* reported below */ }
       localStorage.setItem(KEY + '-damaged', raw);
       setTimeout(() => toast('Saved records could not be read. Restore your last copy.', true));
     }
-    return { v: 1, days: {}, wages: {}, money: [], loans: {}, copied: '', sync: noSync() };
+    return empty();
   }
   let state = load();
   function save(change) {
@@ -238,7 +295,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
 
   function toast(text, bad) {
     const t = $('#toast');
-    t.textContent = text; t.className = bad ? 'show bad' : 'show';
+    t.textContent = T(text); t.className = bad ? 'show bad' : 'show';
     clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.className = ''; }, bad ? 6000 : 1800);
   }
 
@@ -259,7 +316,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     const worked = Object.keys(state.days).filter(d => d.startsWith(m)).sort();
     return { worked, wages: total(worked.map(d => ({ a: state.wages[d] || 0 }))), money: state.money.filter(x => x.d.startsWith(m)) };
   }
-  const summary = m => { const s = sums(m); return `<div class="wide"><span>Days present</span><b>${s.worked.length}</b></div><div><span>Wages</span><b>${sar(s.wages)}</b> <small>SAR</small></div><div><span>Money received</span><b>${sar(total(s.money))}</b> <small>SAR</small></div>`; };
+  const summary = m => { const s = sums(m); return `<div class="wide"><span>${T('Days present')}</span><b>${s.worked.length}</b></div><div><span>${T('Wages')}</span><b>${sar(s.wages)}</b> <small>${T('SAR')}</small></div><div><span>${T('Money received')}</span><b>${sar(total(s.money))}</b> <small>${T('SAR')}</small></div>`; };
 
   // The usual wage: the most common of the last 3 days, so one half day does not carry over.
   // A new rate fills in by itself once it has been written on two days.
@@ -277,7 +334,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
   function fillOthers(d, a) {
     const rest = Object.keys(state.days).filter(x => x !== d);
     if (a === '' || !rest.length || Object.keys(state.wages).some(x => x !== d)) return;
-    if (confirm(`Use ${sar(a)} SAR for the other ${days(rest.length)} already marked too?`))
+    if (confirm(T('Use {0} SAR for the other {1} already marked too?', sar(a), days(rest.length))))
       save(() => { rest.forEach(x => { state.wages[x] = a; }); });
   }
 
@@ -291,23 +348,23 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     Object.keys(state.days).forEach(d => { const m = add(d); m.dates.add(d); m.worked++; m.wages += state.wages[d] || 0; });
     state.money.forEach(x => { const m = add(x.d); m.dates.add(x.d); m.money += x.a; paid[x.d] = (paid[x.d] || 0) + x.a; });
     const row = d => `<li><button data-act="pick" data-d="${d}"><b>${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</b>
-      <span>${d in state.days ? esc(state.days[d]) || '–' : 'Not present'}${paid[d] ? `<small>Received ${sar(paid[d])}</small>` : ''}</span><span class="r">${state.wages[d] ? sar(state.wages[d]) : '–'}</span></button></li>`;
-    return `<section class="dates"><h2>All saved dates</h2>${Object.keys(by).sort().reverse().map((m, i) => {
+      <span>${d in state.days ? esc(state.days[d]) || '–' : T('Not present')}${paid[d] ? `<small>${T('Received {0}', sar(paid[d]))}</small>` : ''}</span><span class="r">${state.wages[d] ? sar(state.wages[d]) : '–'}</span></button></li>`;
+    return `<section class="dates"><h2>${T('All saved dates')}</h2>${Object.keys(by).sort().reverse().map((m, i) => {
       const s = by[m], open = m in toggled ? toggled[m] : i < 3 || m === day().slice(0, 7);
       // Rows are drawn only for open months, so many years of records stay fast.
       return `<details class="box" data-m="${m}"${open ? ' open' : ''}><summary><b>${fmt(m, { month: 'long', year: 'numeric' })}</b>
-        <small>${days(s.worked)} · Wages ${sar(s.wages)} · Received ${sar(s.money)}</small></summary>
-        ${open ? `<div class="cols"><b>Date</b><b>Place</b><b class="r">Wage</b></div><ul>${[...s.dates].sort().reverse().map(row).join('')}</ul>` : ''}</details>`;
-    }).join('') || '<p class="muted">Nothing saved yet. Tap Present to save the first day.</p>'}</section>`;
+        <small>${days(s.worked)} · ${T('Wages {0}', sar(s.wages))} · ${T('Received {0}', sar(s.money))}</small></summary>
+        ${open ? `<div class="cols"><b>${T('Date')}</b><b>${T('Place')}</b><b class="r">${T('Wage')}</b></div><ul>${[...s.dates].sort().reverse().map(row).join('')}</ul>` : ''}</details>`;
+    }).join('') || `<p class="muted">${T('Nothing saved yet. Tap Present to save the first day.')}</p>`}</section>`;
   }
 
   function menu() {
     view.innerHTML = `
-      <header><h1>Wage Book</h1></header>
+      <header><h1>Wage Book</h1>${langButton()}</header>
       <div id="cloud">${cloudLine()}</div>
-      <button class="choice" data-act="labor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span>Labor<small>Attendance, place and wages</small></span></button>
-      <button class="choice" data-act="interest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2.7"/><circle cx="16.5" cy="16.5" r="2.7"/></svg><span>Interest<small>Money given to people</small></span></button>
-      <p class="muted">Signed in as ${esc(state.sync.email)}. <button class="link" data-act="signout">Sign out</button></p>`;
+      <button class="choice" data-act="labor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span>${T('Labor')}<small>${T('Attendance, place and wages')}</small></span></button>
+      <button class="choice" data-act="interest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2.7"/><circle cx="16.5" cy="16.5" r="2.7"/></svg><span>${T('Interest')}<small>${T('Money given to people')}</small></span></button>
+      <p class="muted">${T('Signed in as {0}.', esc(state.sync.email))} <button class="link" data-act="signout">${T('Sign out')}</button></p>`;
   }
 
   /* ---------- interest ---------- */
@@ -335,8 +392,8 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     return new Date(t + Math.round((x - n) * (later(from, n + 1) - t) / DAY) * DAY).toISOString().slice(0, 10);
   }
   function spanText(from, to) {
-    const { n, d } = span(from, to), some = (k, word) => k ? `${k} ${word}${k === 1 ? '' : 's'}` : '';
-    return [some(Math.floor(n / 12), 'year'), some(n % 12, 'month'), some(d, 'day')].filter(Boolean).join(' ') || '0 days';
+    const { n, d } = span(from, to), some = (k, word) => k ? T(`{0} ${word}${k === 1 ? '' : 's'}`, k) : '';
+    return [some(Math.floor(n / 12), 'year'), some(n % 12, 'month'), some(d, 'day')].filter(Boolean).join(' ') || days(0);
   }
   // Simple interest up to the return date, on the full amount given. `till` is the date up to which
   // the interest already given pays for.
@@ -346,11 +403,11 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     return { p, interest, all, left: round(all - l.r - p), till: !p || !perMonth ? '' : p >= interest ? l.e : plusMonths(l.g, p / perMonth) };
   }
   const longDate = d => fmt(d, { day: 'numeric', month: 'short', year: 'numeric' });
-  const paidFor = (l, s) => `for ${spanText(l.g, s.till)}, till ${longDate(s.till)}`;
+  const paidFor = (l, s) => T('for {0}, till {1}', spanText(l.g, s.till), longDate(s.till));
   // 50,000 + 12,000 (for 1 year) = 62,000, then what has already come back.
   function breakdown(l, s) {
-    const back = [s.p ? `− ${sar(s.p)} interest given` : '', l.r ? `− ${sar(l.r)} money returned` : ''].filter(Boolean).join(' ');
-    return `${sar(l.a)} + ${sar(s.interest)} (for ${spanText(l.g, l.e)}) = <b>${sar(s.all)}</b>${back ? `<br>${sar(s.all)} ${back} = <b>${sar(s.left)} left</b>` : ''}`;
+    const back = [s.p ? T('− {0} interest given', sar(s.p)) : '', l.r ? T('− {0} money returned', sar(l.r)) : ''].filter(Boolean).join(' ');
+    return `${sar(l.a)} + ${sar(s.interest)} ${T('(for {0})', spanText(l.g, l.e))} = <b>${sar(s.all)}</b>${back ? `<br>${sar(s.all)} ${back} = <b>${T('{0} left', sar(s.left))}</b>` : ''}`;
   }
   // The time box and the return date in the form follow each other.
   function linkTime(changed) {
@@ -371,7 +428,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
   function readLoan() {
     const num = k => form[k] === '' ? NaN : round(Number(form[k]));
     const l = { n: form.n.trim(), a: num('a'), i: num('i'), u: form.u, g: form.g, e: form.e, r: form.r === '' ? 0 : num('r'), p: form.p === '' ? 0 : num('p') };
-    const no = (field, error) => ({ field, error });
+    const no = (field, error) => ({ field, error: T(error) });
     if (!l.n) return no('n', 'Write the name of the person.');
     if (!(l.a > 0)) return no('a', 'Write the money given.');
     if (!(l.i >= 0)) return no('i', 'Write the interest. Write 0 if there is none.');
@@ -382,55 +439,55 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     if (!(l.p >= 0)) return no('p', 'Check the interest already given.');
     if (!(l.r >= 0)) return no('r', 'Check the money already returned.');
     const s = sumsOf(l);
-    if (l.p > s.interest) return no('p', `Interest given is more than the expected interest of ${sar(s.interest)}. If you gave more time, make the time longer.`);
-    if (s.left < 0) return no('r', `That is more than what is left. The total is ${sar(s.all)}.`);
+    if (l.p > s.interest) return no('p', T('Interest given is more than the expected interest of {0}. If you gave more time, make the time longer.', sar(s.interest)));
+    if (s.left < 0) return no('r', T('That is more than what is left. The total is {0}.', sar(s.all)));
     return l;
   }
   function preview() {
     const l = readLoan();
-    if (l.error) return 'The total shows here when everything is filled in.';
+    if (l.error) return T('The total shows here when everything is filled in.');
     const s = sumsOf(l);
-    return `${breakdown(l, s)}${s.till ? `<br>Interest is given ${paidFor(l, s)}.` : ''}`;
+    return `${breakdown(l, s)}${s.till ? `<br>${T('Interest is given {0}.', paidFor(l, s))}` : ''}`;
   }
   function loanForm() {
-    const number = (k, label, more) => `<label for="f-${k}">${label}</label>${more ? '<div class="pair">' : ''}<input id="f-${k}" type="number" inputmode="decimal" min="0" step="any" value="${esc(form[k])}" autocomplete="off">${more ? more + '</div>' : ''}`;
-    return `<form class="box" id="loan" novalidate><h2>${form.id ? 'Change this person' : 'New person'}</h2>
+    const number = (k, label, more) => `<label for="f-${k}">${T(label)}</label>${more ? '<div class="pair">' : ''}<input id="f-${k}" type="number" inputmode="decimal" min="0" step="any" value="${esc(form[k])}" autocomplete="off">${more ? more + '</div>' : ''}`;
+    return `<form class="box" id="loan" novalidate><h2>${T(form.id ? 'Change this person' : 'New person')}</h2>
       <div class="fields">
-        <div><label for="f-n">Person</label><input id="f-n" value="${esc(form.n)}" autocomplete="off" maxlength="80" placeholder="Name"></div>
+        <div><label for="f-n">${T('Person')}</label><input id="f-n" value="${esc(form.n)}" autocomplete="off" maxlength="80" placeholder="${T('Name')}"></div>
         <div>${number('a', 'Money given')}</div>
-        <div>${number('i', 'Interest', `<select id="f-u" aria-label="Interest is counted"><option value="m"${form.u === 'm' ? ' selected' : ''}>% a month</option><option value="y"${form.u === 'y' ? ' selected' : ''}>% a year</option></select>`)}</div>
-        <div>${number('s', 'Time', `<select id="f-v" aria-label="Time is in">${[['d', 'days'], ['m', 'months'], ['y', 'years']].map(([v, t]) => `<option value="${v}"${form.v === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`)}</div>
-        <div><label for="f-g">Date given</label><input id="f-g" type="date" value="${esc(form.g)}"></div>
-        <div><label for="f-e">Return date</label><input id="f-e" type="date" value="${esc(form.e)}"></div>
+        <div>${number('i', 'Interest', `<select id="f-u" aria-label="${T('Interest is counted')}"><option value="m"${form.u === 'm' ? ' selected' : ''}>${T('% a month')}</option><option value="y"${form.u === 'y' ? ' selected' : ''}>${T('% a year')}</option></select>`)}</div>
+        <div>${number('s', 'Time', `<select id="f-v" aria-label="${T('Time is in')}">${[['d', 'days'], ['m', 'months'], ['y', 'years']].map(([v, t]) => `<option value="${v}"${form.v === v ? ' selected' : ''}>${T(t)}</option>`).join('')}</select>`)}</div>
+        <div><label for="f-g">${T('Date given')}</label><input id="f-g" type="date" value="${esc(form.g)}"></div>
+        <div><label for="f-e">${T('Return date')}</label><input id="f-e" type="date" value="${esc(form.e)}"></div>
         <div>${number('p', 'Interest already given')}</div>
         <div>${number('r', 'Money already returned')}</div>
       </div>
       <p class="preview">${preview()}</p>
       <p class="error" role="alert"></p>
-      <div class="foot"><button type="button" class="plain" data-act="closeform">Cancel</button><button class="main">Save</button></div></form>`;
+      <div class="foot"><button type="button" class="plain" data-act="closeform">${T('Cancel')}</button><button class="main">${T('Save')}</button></div></form>`;
   }
   function loans() {
     const list = Object.keys(state.loans).map(id => Object.assign({ id }, state.loans[id], sumsOf(state.loans[id])));
-    if (!list.length) return `<div class="loans"><p class="muted">Nothing saved yet.${form ? '' : ' Tap Add to save the first person.'}</p></div>`;
+    if (!list.length) return `<div class="loans"><p class="muted">${T('Nothing saved yet.')}${form ? '' : ' ' + T('Tap Add to save the first person.')}</p></div>`;
     // Next to return first, fully returned last.
     list.sort((a, b) => (a.left === 0) - (b.left === 0) || a.e.localeCompare(b.e) || a.id.localeCompare(b.id));
     const sum = k => total(list.map(l => ({ a: l[k] }))), back = round(sum('p') + sum('r'));
     const cell = (label, text, c) => `<td data-l="${label}"${c ? ` class="${c}"` : ''}><span>${text}</span></td>`;
-    const heads = ['Money given', 'Interest', 'Time', 'Date given', 'Return date', 'Expected interest', 'Interest given', 'Money returned', 'Left to get'];
-    return `<div class="loans"><section class="hero"><div class="top-row"><p>Money given to everyone</p><p>${list.length} ${list.length === 1 ? 'person' : 'people'}</p></div>
-        <p class="big-sum">${sar(sum('a'))}</p><p>+ ${sar(sum('interest'))} interest = <b>${sar(sum('all'))}</b></p>
+    const heads = ['Money given', 'Interest', 'Time', 'Date given', 'Return date', 'Expected interest', 'Interest given', 'Money returned', 'Left to get'].map(h => T(h));
+    return `<div class="loans"><section class="hero"><div class="top-row"><p>${T('Money given to everyone')}</p><p>${T(list.length === 1 ? '{0} person' : '{0} people', list.length)}</p></div>
+        <p class="big-sum">${sar(sum('a'))}</p><p>${T('+ {0} interest =', sar(sum('interest')))} <b>${sar(sum('all'))}</b></p>
         <div class="bar"><i style="width:${Math.min(100, back / sum('all') * 100)}%"></i></div>
-        <div class="ends"><p>Came back<b>${sar(back)}</b></p><p>Left to get<b>${sar(sum('left'))}</b></p></div></section>
-      <table><thead><tr><th class="t">Person</th>${heads.map(h => `<th>${h}</th>`).join('')}<th></th></tr></thead>${list.map(l => `<tbody><tr>
-        <td class="t">${esc(l.n)}</td>${cell(heads[0], sar(l.a))}${cell(heads[1], `${sar(l.i)}% a ${l.u === 'y' ? 'year' : 'month'}`)}${cell(heads[2], spanText(l.g, l.e))}${cell(heads[3], longDate(l.g))}${cell(heads[4], longDate(l.e))}
-        ${cell(heads[5], sar(l.interest))}${cell(heads[6], sar(l.p) + (l.till ? `<small>${paidFor(l, l)}</small>` : ''))}${cell(heads[7], sar(l.r))}${cell(heads[8], l.left ? sar(l.left) : '✓ All returned', 'left')}
-        <td class="act"><div class="do"><button class="link edit" data-act="editloan" data-id="${esc(l.id)}" aria-label="Edit ${esc(l.n)}">Edit</button><button class="link" data-act="droploan" data-id="${esc(l.id)}" aria-label="Remove ${esc(l.n)}">Remove</button></div></td></tr>
+        <div class="ends"><p>${T('Came back')}<b>${sar(back)}</b></p><p>${T('Left to get')}<b>${sar(sum('left'))}</b></p></div></section>
+      <table><thead><tr><th class="t">${T('Person')}</th>${heads.map(h => `<th>${h}</th>`).join('')}<th></th></tr></thead>${list.map(l => `<tbody><tr>
+        <td class="t">${esc(l.n)}</td>${cell(heads[0], sar(l.a))}${cell(heads[1], T(l.u === 'y' ? '{0}% a year' : '{0}% a month', sar(l.i)))}${cell(heads[2], spanText(l.g, l.e))}${cell(heads[3], longDate(l.g))}${cell(heads[4], longDate(l.e))}
+        ${cell(heads[5], sar(l.interest))}${cell(heads[6], sar(l.p) + (l.till ? `<small>${paidFor(l, l)}</small>` : ''))}${cell(heads[7], sar(l.r))}${cell(heads[8], l.left ? sar(l.left) : T('✓ All returned'), 'left')}
+        <td class="act"><div class="do"><button class="link edit" data-act="editloan" data-id="${esc(l.id)}" aria-label="${T('Edit {0}', esc(l.n))}">${T('Edit')}</button><button class="link" data-act="droploan" data-id="${esc(l.id)}" aria-label="${T('Remove {0}', esc(l.n))}">${T('Remove')}</button></div></td></tr>
         <tr class="how"><td colspan="11"><div>${breakdown(l, l)}</div></td></tr></tbody>`).join('')}</table></div>`;
   }
   function interest() {
     view.innerHTML = `
-      <button class="top" data-act="menu">‹ Back</button>
-      <header><h1>Interest<small>Money given to people</small></h1>${form ? '' : '<button class="plain" data-act="addloan">+ Add</button>'}</header>
+      <button class="top" data-act="menu">${T('‹ Back')}</button>
+      <header><h1>${T('Interest')}<small>${T('Money given to people')}</small></h1>${form ? '' : `<button class="plain" data-act="addloan">${T('+ Add')}</button>`}</header>
       <div id="cloud">${cloudLine()}</div>
       ${form ? loanForm() : ''}${loans()}`;
   }
@@ -440,7 +497,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     if (!box.showModal) return Promise.resolve(confirm(title + '\n\n' + text));
     if (box.open) return Promise.resolve(false);
     $('#ask h2').textContent = title; $('#ask p').textContent = text;
-    $('#ask .main').textContent = yes; $('#ask .main').className = danger ? 'main danger' : 'main';
+    $('#ask .main').textContent = T(yes); $('#ask .plain').textContent = T('No'); $('#ask .main').className = danger ? 'main danger' : 'main';
     box.returnValue = '';
     return new Promise(done => { box.addEventListener('close', () => done(box.returnValue === 'yes'), { once: true }); box.showModal(); });
   }
@@ -460,27 +517,27 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     const chips = all.filter(p => p !== now).slice(0, 3);
     const paid = state.money.map((m, i) => ({ m, i })).filter(x => x.m.d === d);
     view.innerHTML = `
-      <button class="top" data-act="menu">‹ Back</button>
-      <header><h1>${picked ? fmt(d, { weekday: 'long' }) : 'Today'}<small>${fmt(d, picked ? { day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' })}</small></h1>
-        <button class="plain icon" data-act="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Calendar</button></header>
-      ${picked ? '<div class="past"><span>This is a past day.</span><button class="plain" data-act="today">Go to today</button></div>' : ''}
+      <button class="top" data-act="menu">${T('‹ Back')}</button>
+      <header><h1>${picked ? fmt(d, { weekday: 'long' }) : T('Today')}<small>${fmt(d, picked ? { day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' })}</small></h1>
+        <button class="plain icon" data-act="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>${T('Calendar')}</button></header>
+      ${picked ? `<div class="past"><span>${T('This is a past day.')}</span><button class="plain" data-act="today">${T('Go to today')}</button></div>` : ''}
       <div id="cloud">${cloudLine()}</div>
       <section class="box">
-        <label for="place">Place</label>
-        <input id="place" value="${esc(now)}" placeholder="Where did you work?" autocomplete="off" enterkeyhint="done" maxlength="80">
+        <label for="place">${T('Place')}</label>
+        <input id="place" value="${esc(now)}" placeholder="${T('Where did you work?')}" autocomplete="off" enterkeyhint="done" maxlength="80">
         ${chips.length ? `<div class="chips">${chips.map(p => `<button data-act="chip" data-place="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
-        <label for="wage" class="gap">Daily wage (SAR)</label>
-        <input id="wage" type="number" inputmode="decimal" min="0" step="any" value="${esc(pay)}" placeholder="For example 150" autocomplete="off" enterkeyhint="done">
-        <button class="present${on ? ' on' : ''}" data-act="present" aria-pressed="${on}">${on ? '✓ Present' : 'Present'}</button>
-        ${on ? '<div class="saved"><span>Saved</span><button class="link" data-act="undo">Remove</button></div>' : ''}
+        <label for="wage" class="gap">${T('Daily wage (SAR)')}</label>
+        <input id="wage" type="number" inputmode="decimal" min="0" step="any" value="${esc(pay)}" placeholder="${T('For example 150')}" autocomplete="off" enterkeyhint="done">
+        <button class="present${on ? ' on' : ''}" data-act="present" aria-pressed="${on}">${T(on ? '✓ Present' : 'Present')}</button>
+        ${on ? `<div class="saved"><span>${T('Saved')}</span><button class="link" data-act="undo">${T('Remove')}</button></div>` : ''}
       </section>
       <section class="box">
-        <label for="amount">Money received (SAR)</label>
-        <form class="add" novalidate><input id="amount" type="number" inputmode="decimal" min="0" step="any" value="${esc(amount)}" autocomplete="off"><button>Save</button></form>
-        ${paid.length ? `<ul>${paid.map(x => `<li><b>${sar(x.m.a)} SAR</b><button class="link" data-act="drop" data-i="${x.i}">Remove</button></li>`).join('')}</ul>` : ''}
+        <label for="amount">${T('Money received (SAR)')}</label>
+        <form class="add" novalidate><input id="amount" type="number" inputmode="decimal" min="0" step="any" value="${esc(amount)}" autocomplete="off"><button>${T('Save')}</button></form>
+        ${paid.length ? `<ul>${paid.map(x => `<li><b>${T('{0} SAR', sar(x.m.a))}</b><button class="link" data-act="drop" data-i="${x.i}">${T('Remove')}</button></li>`).join('')}</ul>` : ''}
       </section>
       <h2>${fmt(d, { month: 'long', year: 'numeric' })}</h2>
-      <button class="box sum" data-act="calendar" aria-label="Open the calendar">${summary(d.slice(0, 7))}</button>${dates()}`;
+      <button class="box sum" data-act="calendar" aria-label="${T('Open the calendar')}">${summary(d.slice(0, 7))}</button>${dates()}`;
   }
 
   function calendar() {
@@ -490,36 +547,37 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     for (let n = 1; n <= count; n++) {
       const d = m + '-' + pad(n), got = total(s.money.filter(x => x.d === d)), on = d in state.days;
       cells += `<button data-act="pick" data-d="${d}" class="${on ? 'on' : ''}${d === t ? ' today' : ''}"${n === 1 ? ` style="grid-column:${first.getDay() + 1}"` : ''}${d > t ? ' disabled' : ''}
-        aria-label="${fmt(d, { day: 'numeric', month: 'long' })}${on ? ', present' : ''}${got ? `, ${sar(got)} SAR` : ''}">${n}<small>${got ? sar(Math.round(got)) : ''}</small></button>`;
+        aria-label="${fmt(d, { day: 'numeric', month: 'long' })}${on ? ', ' + T('present') : ''}${got ? ', ' + T('{0} SAR', sar(got)) : ''}">${n}<small>${got ? sar(Math.round(got)) : ''}</small></button>`;
     }
     const by = {};
-    s.worked.forEach(d => { const p = state.days[d] || 'No place written'; by[p] = (by[p] || 0) + 1; });
+    s.worked.forEach(d => { const p = state.days[d] || T('No place written'); by[p] = (by[p] || 0) + 1; });
     view.innerHTML = `
-      <header><h1>Calendar</h1><button class="plain" data-act="today">Go to today</button></header>
-      <section class="box"><div class="month"><button class="plain" data-act="month" data-n="-1" aria-label="Previous month">‹</button><b>${fmt(m, { month: 'long', year: 'numeric' })}</b>
-        <button class="plain" data-act="month" data-n="1" aria-label="Next month"${m >= t.slice(0, 7) ? ' disabled' : ''}>›</button></div>
-        <div class="cal">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<span>${x}</span>`).join('')}${cells}</div>
-        <p class="muted">Green = present. Tap a day to fill or change it.</p></section>
+      <header><h1>${T('Calendar')}</h1><button class="plain" data-act="today">${T('Go to today')}</button></header>
+      <section class="box"><div class="month"><button class="plain" data-act="month" data-n="-1" aria-label="${T('Previous month')}">‹</button><b>${fmt(m, { month: 'long', year: 'numeric' })}</b>
+        <button class="plain" data-act="month" data-n="1" aria-label="${T('Next month')}"${m >= t.slice(0, 7) ? ' disabled' : ''}>›</button></div>
+        <div class="cal">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<span>${T(x)}</span>`).join('')}${cells}</div>
+        <p class="muted">${T('Green = present. Tap a day to fill or change it.')}</p></section>
       <section class="box sum">${summary(m)}</section>
-      ${s.worked.length ? `<section class="box"><h2>Places</h2><ul>${Object.keys(by).sort((a, b) => by[b] - by[a]).map(p => `<li><span>${esc(p)}</span><b>${days(by[p])}</b></li>`).join('')}</ul></section>` : ''}
+      ${s.worked.length ? `<section class="box"><h2>${T('Places')}</h2><ul>${Object.keys(by).sort((a, b) => by[b] - by[a]).map(p => `<li><span>${esc(p)}</span><b>${days(by[p])}</b></li>`).join('')}</ul></section>` : ''}
       <div id="cloud">${cloudLine()}</div>
-      <section class="box"><h2>Safe copy</h2><div class="foot"><button class="plain" data-act="copy">Save a copy</button><button class="plain" data-act="restore">Restore</button></div>
-        <p class="muted">${state.copied ? 'Last copy: ' + fmt(state.copied, { day: 'numeric', month: 'long' }) + '.' : 'No copy saved yet.'} It has the labor and interest records.</p></section>`;
+      <section class="box"><h2>${T('Safe copy')}</h2><div class="foot"><button class="plain" data-act="copy">${T('Save a copy')}</button><button class="plain" data-act="restore">${T('Restore')}</button></div>
+        <p class="muted">${state.copied ? T('Last copy: {0}.', fmt(state.copied, { day: 'numeric', month: 'long' })) : T('No copy saved yet.')} ${T('It has the labor and interest records.')}</p></section>`;
   }
   function login() {
     const here = Object.keys(records(state)).length && !state.sync.uid;
     view.innerHTML = `
-      <header><h1>Wage Book<small>Sign in once on this phone</small></h1>${state.sync.uid ? '<button class="plain" data-act="menu">Back</button>' : ''}</header>
-      ${here ? '<p class="cloud ask">The records on this phone are safe. Sign in to see them.</p>' : ''}
+      <header><h1>Wage Book<small>${T('Sign in once on this phone')}</small></h1><div class="pair">${langButton()}${state.sync.uid ? `<button class="plain" data-act="menu">${T('Back')}</button>` : ''}</div></header>
+      ${here ? `<p class="cloud ask">${T('The records on this phone are safe. Sign in to see them.')}</p>` : ''}
       <form class="box" id="login" novalidate>
-        <label for="email">Email</label><input id="email" type="email" autocomplete="username" autocapitalize="none" value="${esc(state.sync.email)}">
-        <label for="password" class="gap">Password</label><input id="password" type="password" autocomplete="current-password">
+        <label for="email">${T('Email')}</label><input id="email" type="email" autocomplete="username" autocapitalize="none" value="${esc(state.sync.email)}">
+        <label for="password" class="gap">${T('Password')}</label><input id="password" type="password" autocomplete="current-password">
         <p class="error" role="alert"></p>
-        <button class="big">Sign in</button>
+        <button class="big">${T('Sign in')}</button>
       </form>`;
   }
   const at = name => location.hash === '#' + name;
   function render() {
+    document.documentElement.lang = lang;
     view.className = state.sync.uid && at('interest') ? 'wide' : '';
     if (!state.sync.uid || at('signin')) login();
     else if (at('labor')) home();
@@ -533,7 +591,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
   }
 
   /* ---------- buttons ---------- */
-  const sure = (el, text) => { if (el.dataset.sure) return true; el.dataset.sure = '1'; el.textContent = text; return false; };
+  const sure = (el, text) => { if (el.dataset.sure) return true; el.dataset.sure = '1'; el.textContent = T(text); return false; };
   const actions = {
     present() {
       const d = day(), p = $('#place').value.trim(), a = readWage();
@@ -558,6 +616,13 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     today() { picked = ''; show('#labor'); },
     pick(el) { picked = el.dataset.d === today() ? '' : el.dataset.d; show('#labor'); },
     menu() { show(''); },
+    lang() {
+      const typed = ['email', 'password'].map(id => $('#' + id) && $('#' + id).value);
+      lang = lang === 'hi' ? 'en' : 'hi';
+      try { localStorage.setItem(KEY + '-lang', lang); } catch (e) { /* only this time */ }
+      render();
+      if ($('#login')) { $('#email').value = typed[0]; $('#password').value = typed[1]; }
+    },
     labor() { picked = ''; show('#labor'); },
     interest() { show('#interest'); },
     addloan() {
@@ -566,7 +631,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     },
     async editloan(el) {
       const id = el.dataset.id;
-      if (!state.loans[id] || !await permit(`Change ${state.loans[id].n}?`, 'You can edit the details and then tap Save.', 'Yes, change')) return;
+      if (!state.loans[id] || !await permit(T('Change {0}?', state.loans[id].n), T('You can edit the details and then tap Save.'), 'Yes, change')) return;
       const l = state.loans[id];  // may have been removed on another phone meanwhile
       if (!l || !at('interest')) return;
       openForm({ id, n: l.n, a: String(l.a), i: String(l.i), u: l.u, g: l.g, e: l.e, s: '', v: 'm', r: l.r ? String(l.r) : '', p: l.p ? String(l.p) : '' });
@@ -575,7 +640,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     closeform() { form = null; render(); },
     async droploan(el) {
       const id = el.dataset.id, l = state.loans[id];
-      if (!l || !await permit(`Remove ${l.n}?`, `Money given ${sar(l.a)}, left to get ${sar(sumsOf(l).left)}. This record will be deleted and cannot be brought back.`, 'Yes, remove', true) || !state.loans[id]) return;
+      if (!l || !await permit(T('Remove {0}?', l.n), T('Money given {0}, left to get {1}. This record will be deleted and cannot be brought back.', sar(l.a), sar(sumsOf(l).left)), 'Yes, remove', true) || !state.loans[id]) return;
       if (save(() => { delete state.loans[id]; })) { if (form && form.id === id) form = null; toast('Removed'); }
       render();
     },
@@ -600,8 +665,8 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
         if (!valid(s)) { toast('This file is not a copy from this app.', true); return; }
         // Copies made before the interest page have no loans: the ones here are kept.
         const kept = s.loans || state.loans;
-        const say = x => `${days(Object.keys(x.days).length)} present, ${sar(total(x.money))} SAR, ${Object.keys(x.loans || kept).length} in Interest`;
-        if (!confirm(`Replace the records on this phone?\n\nOn this phone: ${say(state)}\nIn the file: ${say(s)}${state.sync.uid ? '\n\nThe online records change too.' : ''}`)) return;
+        const say = x => T('{0} present, {1} SAR, {2} in Interest', days(Object.keys(x.days).length), sar(total(x.money)), Object.keys(x.loans || kept).length);
+        if (!confirm(T('Replace the records on this phone?\n\nOn this phone: {0}\nIn the file: {1}', say(state), say(s)) + (state.sync.uid ? '\n\n' + T('The online records change too.') : ''))) return;
         save(() => { state = { v: 1, days: s.days, wages: s.wages || {}, money: s.money, loans: kept, copied: typeof s.copied === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.copied) ? s.copied : '', sync: state.sync }; }) && toast('Restored');
         render();
       };
@@ -654,7 +719,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     if (e.target.id === 'loan') { saveLoan(); return; }
     const a = Math.round(Number($('#amount').value) * 100) / 100;
     if (!(a > 0)) { toast('Write the amount first.', true); $('#amount').focus(); return; }
-    if (save(() => { state.money.push({ d: day(), a }); })) { amount = ''; toast(sar(a) + ' SAR saved'); }
+    if (save(() => { state.money.push({ d: day(), a }); })) { amount = ''; toast(T('{0} SAR saved', sar(a))); }
     render();
   });
   window.addEventListener('hashchange', () => { place = null; wage = null; form = null; if ($('#ask').open) $('#ask').close(); render(); scrollTo(0, 0); });
@@ -672,12 +737,12 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     projectId: 'wage-book-a8195', appId: '1:869608145984:web:eb28099f579b1756254ba5'
   };
   function cloudLine() {
-    const ask = (text, label) => `<p class="cloud ask"><span>${text}</span><button class="plain" data-act="signin">${label}</button></p>`;
+    const ask = (text, label) => `<p class="cloud ask"><span>${T(text)}</span><button class="plain" data-act="signin">${T(label)}</button></p>`;
     if (cloud === 'signin') return ask('Sign in again to save online.', 'Sign in');
-    if (cloud === 'bad') return '<p class="cloud bad">Online saving is not working. Records are safe on this phone.</p>';
-    if (cloud === 'busy') return '<p class="cloud">Saving online…</p>';
-    if (cloud === 'ok' && !Object.keys(state.sync.dirty).length) return '<p class="cloud ok">✓ Saved online</p>';
-    return '<p class="cloud">Saved on this phone. It goes online when there is internet.</p>';
+    if (cloud === 'bad') return `<p class="cloud bad">${T('Online saving is not working. Records are safe on this phone.')}</p>`;
+    if (cloud === 'busy') return `<p class="cloud">${T('Saving online…')}</p>`;
+    if (cloud === 'ok' && !Object.keys(state.sync.dirty).length) return `<p class="cloud ok">${T('✓ Saved online')}</p>`;
+    return `<p class="cloud">${T('Saved on this phone. It goes online when there is internet.')}</p>`;
   }
   function setCloud(c) { cloud = c; if ($('#cloud')) $('#cloud').innerHTML = cloudLine(); }
   // Shows records that came from online without disturbing what he is typing.
@@ -793,15 +858,16 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
 
   async function signIn() {
     const email = $('#email').value.trim(), password = $('#password').value, button = $('#login .big'), error = $('#login .error');
-    const fail = text => { if (!button.isConnected) return; error.textContent = text; button.disabled = false; button.textContent = 'Sign in'; };
+    const fail = text => { if (!button.isConnected) return; error.textContent = T(text); button.disabled = false; button.textContent = T('Sign in'); };
     error.textContent = '';
     if (!email || !password) { fail('Write the email and password.'); return; }
-    button.disabled = true; button.textContent = 'Please wait…';
+    button.disabled = true; button.textContent = T('Please wait…');
     let c = null;
     try {
       c = await limit(connect(), 25000);
       const uid = (await limit(c.a.signInWithEmailAndPassword(c.auth, email, password), 25000)).user.uid;
       const found = await limit(pull(c, uid), 25000);
+      swap(uid);
       if (state.sync.uid !== uid) join(uid, email, found);
       else { state.sync.email = email; localStorage.setItem(KEY, JSON.stringify(state)); take(found); }
       pulled = Date.now(); cloud = 'busy';
@@ -816,6 +882,18 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
         : 'Could not connect. Check the internet and try again.');
     }
   }
+  // Another person signs in on this phone: the records of the last one are put aside under their own
+  // account, never mixed in, and come back when that person signs in here again.
+  function swap(uid) {
+    const last = state.sync.uid || state.sync.was;
+    if (!last || last === uid) return;
+    localStorage.setItem(KEY + '-of-' + last, JSON.stringify(state));
+    const mine = localStorage.getItem(KEY + '-of-' + uid);
+    let s = null;
+    try { s = JSON.parse(mine); } catch (e) { /* starts empty */ }
+    state = valid(s) ? complete(s) : empty();
+    month = ''; picked = '';
+  }
   // First sign-in on this phone: records already here are only added if he agrees.
   function join(uid, email, found) {
     const here = records(state), list = Object.keys(here), sync = Object.assign(noSync(), { uid, email });
@@ -823,8 +901,8 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     if (fresh.length) {
       localStorage.setItem(KEY + '-before-online', JSON.stringify(state));
       const lent = fresh.filter(isLoan).length, other = fresh.length - lent;
-      const what = [other ? days(other) : '', lent ? `${lent} in Interest` : ''].filter(Boolean).join(' and ');
-      if (confirm(`This phone has ${what} not saved online yet.\n\nOK = add them to the online records.\nCancel = leave them out.`))
+      const parts = [other ? days(other) : '', lent ? T('{0} in Interest', lent) : ''].filter(Boolean), what = parts[1] ? T('{0} and {1}', ...parts) : parts[0];
+      if (confirm(T('This phone has {0} not saved online yet.\n\nOK = add them to the online records.\nCancel = leave them out.', what)))
         fresh.forEach(d => { sync.t[d] = Date.now(); sync.dirty[d] = 1; });
       else { state.days = {}; state.wages = {}; state.money = []; state.loans = {}; }
     }
@@ -834,8 +912,8 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
   }
   function signOut(el) {
     const waiting = Object.keys(state.sync.dirty).length;
-    if (!sure(el, waiting ? `${waiting} not online yet. Tap again to sign out` : 'Tap again to sign out')) return;
-    state.sync = noSync();
+    if (!sure(el, waiting ? T('{0} not online yet. Tap again to sign out', waiting) : 'Tap again to sign out')) return;
+    state.sync = Object.assign(noSync(), { was: state.sync.uid });
     localStorage.setItem(KEY, JSON.stringify(state));
     connect().then(c => c.a.signOut(c.auth)).catch(() => {});
     show(''); toast('Signed out');

@@ -6,6 +6,8 @@ Live at https://dhakas9360.github.io/Wage_Mangement/
 
 After signing in there are two choices: **Labor** and **Interest**.
 
+The **हिन्दी / English** button on the sign-in page and on the page with the two choices changes the language. Each phone remembers its own choice.
+
 ## Labor
 
 - **Present:** tap once. It is saved for today, with the place shown above it.
@@ -33,9 +35,10 @@ If two phones change the same day, the later change is kept.
 
 ## Firebase setup
 
-1. Free Spark plan, Firestore (Standard edition, production mode), and Email/Password sign-in with one user.
-2. Paste `firestore.rules` into Firestore > Rules, with that user's UID in place of `USER_UID`, and publish.
+1. Free Spark plan, Firestore (Standard edition, production mode), and Email/Password sign-in.
+2. Paste `firestore.rules` into Firestore > Rules and publish.
 3. In Authentication > Settings > User actions, turn off **Enable create (sign-up)**.
+4. For each person, add a user with their own password in Authentication > Users. Everyone sees only their own records. People who should share records use the same login. The owner of the Firebase project can see all records in the console.
 
 The settings in `index.html` (`CONFIG`) only name the project and are meant to be public. The rules protect the records. Never put the password in this repository.
 

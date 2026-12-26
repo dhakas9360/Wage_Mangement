@@ -1,9 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only the one account created in the Firebase console. Replace USER_UID with its User UID.
+    // Each account opens only its own records. New accounts are made only in the Firebase console,
+    // so keep "Enable create (sign-up)" turned off in Authentication > Settings > User actions.
     match /users/{uid}/months/{month} {
-      allow read, write: if request.auth != null && request.auth.uid == uid && uid == 'USER_UID';
+      allow read, write: if request.auth != null && request.auth.uid == uid;
     }
   }
 }
