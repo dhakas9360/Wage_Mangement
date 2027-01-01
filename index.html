@@ -186,6 +186,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     'Labor': 'मज़दूरी', 'Attendance, place and wages': 'हाज़िरी, जगह और दिहाड़ी', 'Interest': 'ब्याज', 'Money given to people': 'लोगों को दिया हुआ पैसा',
     'Signed in as {0}.': 'साइन इन: {0}', 'Sign out': 'साइन आउट', 'Tap again to sign out': 'साइन आउट के लिए फिर दबाएँ',
     '{0} not online yet. Tap again to sign out': '{0} अभी ऑनलाइन नहीं हुए। साइन आउट के लिए फिर दबाएँ',
+    'Updated from another window. Please do it again.': 'दूसरी विंडो से नया हिसाब आया। कृपया फिर से करें।',
     // online saving
     'Sign in again to save online.': 'ऑनलाइन सेव करने के लिए फिर साइन इन करें।', 'Online saving is not working. Records are safe on this phone.': 'ऑनलाइन सेव नहीं हो रहा। हिसाब इस फ़ोन में सुरक्षित है।',
     'Saving online…': 'ऑनलाइन सेव हो रहा है…', '✓ Saved online': '✓ ऑनलाइन सेव हो गया', 'Saved on this phone. It goes online when there is internet.': 'इस फ़ोन में सेव है। इंटरनेट आने पर ऑनलाइन होगा।',
@@ -274,8 +275,9 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
       state.sync.dirty[d] = 1;
     }
   }
+  let stored = null;        // the saved text this page last read or wrote
   function load() {
-    const raw = localStorage.getItem(KEY);
+    const raw = stored = localStorage.getItem(KEY);
     if (raw) {
       try { const s = JSON.parse(raw); if (valid(s)) return complete(s); } catch (e) { /* reported below */ }
       localStorage.setItem(KEY + '-damaged', raw);
@@ -284,14 +286,31 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
     return empty();
   }
   let state = load();
+  function write() {
+    const text = JSON.stringify(state);
+    localStorage.setItem(KEY, text);
+    stored = text;
+  }
+  // The app can be open twice on one phone (the icon and a browser tab). One that slept in the
+  // background is not told what the other saved, so look again before showing or saving anything.
+  function reread() {
+    const raw = localStorage.getItem(KEY);
+    if (raw === null || raw === stored) return false;
+    state = load();
+    return true;
+  }
+  function wake() { if (reread()) render(); }
   function save(change) {
+    if (reread()) { render(); toast('Updated from another window. Please do it again.', true); return false; }
     const before = JSON.stringify(state);
     change();
     stamp(before);
-    try { localStorage.setItem(KEY, JSON.stringify(state)); syncSoon(); return true; }
+    try { write(); syncSoon(); return true; }
     catch (e) { state = JSON.parse(before); toast('Not saved: the phone has no space left.', true); return false; }
   }
-  window.addEventListener('storage', e => { if (e.key === KEY) { state = load(); render(); } });
+  window.addEventListener('storage', e => { if (e.key === KEY) wake(); });
+  window.addEventListener('pageshow', wake);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 
   function toast(text, bad) {
     const t = $('#toast');
@@ -797,7 +816,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
       r.m.forEach(a => state.money.push({ d, a }));
       state.sync.t[d] = r.t;
     });
-    localStorage.setItem(KEY, JSON.stringify(state));
+    write();
     refresh();
   }
   async function push(c, uid) {
@@ -817,10 +836,11 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
         if (Object.keys(send).length) t.set(ref, { days: send }, { merge: true });
         return { sent, newer };
       });
+      wake();
       if (state.sync.uid !== uid) return;
       // Changed again while it was being sent: keep it marked for the next round.
       Object.keys(done.sent).forEach(d => { if (state.sync.t[d] === done.sent[d]) delete state.sync.dirty[d]; });
-      localStorage.setItem(KEY, JSON.stringify(state));
+      write();
       take(done.newer);
     }
   }
@@ -829,6 +849,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
   function syncSoon() { if (state.sync.uid) { clearTimeout(soon); soon = setTimeout(sync, 600); } }
   const limit = (work, ms) => Promise.race([work, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
   async function sync(all) {
+    wake();
     const uid = state.sync.uid;
     if (!uid) return;
     if (!navigator.onLine) { setCloud('wait'); return; }
@@ -842,6 +863,7 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
       else {
         if (all === true || Date.now() - pulled > 60000) {
           const found = await limit(pull(c, uid), 25000);
+          wake();
           if (state.sync.uid === uid) { take(found); pulled = Date.now(); }
         }
         if (state.sync.uid === uid) await limit(push(c, uid), 25000);
@@ -867,9 +889,10 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
       c = await limit(connect(), 25000);
       const uid = (await limit(c.a.signInWithEmailAndPassword(c.auth, email, password), 25000)).user.uid;
       const found = await limit(pull(c, uid), 25000);
+      reread();
       swap(uid);
       if (state.sync.uid !== uid) join(uid, email, found);
-      else { state.sync.email = email; localStorage.setItem(KEY, JSON.stringify(state)); take(found); }
+      else { state.sync.email = email; write(); take(found); }
       pulled = Date.now(); cloud = 'busy';
       show(''); toast('Signed in'); sync();
     } catch (e) {
@@ -907,14 +930,14 @@ select { font: inherit; color: inherit; min-height: 56px; padding: 8px; border: 
       else { state.days = {}; state.wages = {}; state.money = []; state.loans = {}; }
     }
     state.sync = sync;
-    localStorage.setItem(KEY, JSON.stringify(state));
+    write();
     take(found);
   }
   function signOut(el) {
     const waiting = Object.keys(state.sync.dirty).length;
     if (!sure(el, waiting ? T('{0} not online yet. Tap again to sign out', waiting) : 'Tap again to sign out')) return;
     state.sync = Object.assign(noSync(), { was: state.sync.uid });
-    localStorage.setItem(KEY, JSON.stringify(state));
+    write();
     connect().then(c => c.a.signOut(c.auth)).catch(() => {});
     show(''); toast('Signed out');
   }
